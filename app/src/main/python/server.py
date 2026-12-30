@@ -1,0 +1,166 @@
+import asyncio, json, os, tempfile, threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import quote, unquote, urlparse
+from Crypto.Cipher import AES as C
+from telethon import TelegramClient, errors
+from telethon.crypto import AES
+
+def ige(data, key, iv, enc):  # fast AES-IGE; Telethon's pure Python fallback is too slow
+    if enc and len(data) % 16: data += os.urandom(16 - len(data) % 16)
+    c = C.new(key, C.MODE_ECB); f = c.encrypt if enc else c.decrypt
+    n = int.from_bytes
+    a, b = n(iv[:16], "big"), n(iv[16:], "big")
+    if not enc: a, b = b, a
+    out = bytearray(len(data))
+    for i in range(0, len(data), 16):
+        x = n(data[i:i+16], "big")
+        y = n(f((x ^ a).to_bytes(16, "big")), "big") ^ b
+        out[i:i+16] = y.to_bytes(16, "big"); a, b = y, x
+    return bytes(out)
+AES.encrypt_ige = staticmethod(lambda d, k, v: ige(d, k, v, True))
+AES.decrypt_ige = staticmethod(lambda d, k, v: ige(d, k, v, False))
+
+loop = asyncio.new_event_loop()
+def run(c): return asyncio.run_coroutine_threadsafe(c, loop).result()
+tg = index = None
+cfg, login = {}, {}
+BLOCK = 512 * 1024
+
+def save():
+    with open(os.path.join(DIR, "config.json"), "w") as f: json.dump(cfg, f)
+
+async def connect():
+    global tg
+    if tg is None: tg = TelegramClient(os.path.join(DIR, "tg"), int(cfg["api_id"]), cfg["api_hash"])
+    if not tg.is_connected(): await tg.connect()
+
+async def state():
+    if "api_id" not in cfg: return {"step": "keys"}
+    await connect()
+    if await tg.is_user_authorized():
+        return {"step": "ready", "chat_name": cfg.get("chat_name", "Saved Messages")}
+    return {"step": login.get("step", "phone")}
+
+async def do_login(d):
+    global tg
+    a = d["action"]
+    if a == "keys":
+        cfg.update(api_id=int(d["a"]), api_hash=d["b"].strip()); save(); tg = None; await connect()
+    elif a == "phone":
+        await connect()
+        r = await tg.send_code_request(d["a"]); login.update(step="code", phone=d["a"], hash=r.phone_code_hash)
+    elif a == "code":
+        try: await tg.sign_in(login["phone"], d["a"], phone_code_hash=login["hash"])
+        except errors.SessionPasswordNeededError: login["step"] = "password"
+    elif a == "password": await tg.sign_in(password=d["a"])
+    elif a == "logout":
+        await tg.log_out(); tg = None; login.clear(); cfg.pop("chat", None); cfg.pop("chat_name", None); save()
+    return await state()
+
+def chat(): return cfg.get("chat", "me")
+
+async def chats():
+    r = [{"id": "me", "name": "Saved Messages"}]
+    async for d in tg.iter_dialogs():
+        if d.is_group or d.is_channel: r.append({"id": d.id, "name": d.name})
+    return r
+
+def info(m):
+    f = m.file; mime = f.mime_type or "application/octet-stream"
+    name = f.name or f"file_{m.id}{f.ext or ''}"; ext = name.rsplit(".", 1)[-1].lower()
+    if mime.startswith("image/"): cat = "photo"
+    elif mime.startswith("video/") or ext in ("mkv", "mp4", "webm", "mov"): cat = "video"
+    elif ext in ("apk", "xapk", "apks", "exe", "msi"): cat = "app"
+    elif ext in ("pdf", "doc", "docx", "xls", "xlsx", "csv", "ppt", "pptx", "txt"): cat = "document"
+    else: cat = "other"
+    return {"id": m.id, "name": name, "ext": ext, "cat": cat, "mime": mime, "size": f.size or 0}
+
+async def files(refresh):
+    global index
+    if index is None or refresh:
+        await tg.get_dialogs()
+        index = {m.id: info(m) async for m in tg.iter_messages(chat()) if m.file}
+    return sorted(index.values(), key=lambda x: -x["id"])
+
+class H(BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def send(self, body, kind="application/json", code=200):
+        if kind == "application/json": body = json.dumps(body).encode()
+        self.send_response(code); self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body))); self.end_headers(); self.wfile.write(body)
+
+    def handle_one(self, method):
+        global index
+        u = urlparse(self.path); p = u.path.strip("/").split("/")
+        if f"k={TOKEN}" not in self.headers.get("Cookie", ""): return self.send({}, code=403)
+        try:
+            size = int(self.headers.get("Content-Length", 0))
+            if method == "GET" and p == [""]: return self.send(PAGE.encode(), "text/html; charset=utf-8")
+            if p == ["api", "state"]: return self.send(run(state()))
+            if p == ["api", "login"]: return self.send(run(do_login(json.loads(self.rfile.read(size)))))
+            if p == ["api", "chats"]: return self.send(run(chats()))
+            if p == ["api", "chat"]:
+                d = json.loads(self.rfile.read(size)); cfg.update(chat=d["id"], chat_name=d["name"]); save()
+                index = None; return self.send({})
+            if p == ["api", "files"] and method == "GET": return self.send(run(files("true" in u.query)))
+            if p == ["api", "upload"]:
+                name = os.path.basename(unquote(self.headers["X-Name"])) or "file"
+                with tempfile.TemporaryDirectory(dir=CACHE) as d:
+                    path = os.path.join(d, name)
+                    with open(path, "wb") as out:
+                        while size > 0:
+                            b = self.rfile.read(min(size, BLOCK))
+                            if not b: raise IOError("Upload interrupted")
+                            out.write(b); size -= len(b)
+                    m = run(tg.send_file(chat(), path, force_document=True))
+                if index is not None: index[m.id] = info(m)
+                return self.send(info(m))
+            i = int(p[-1]); m = run(tg.get_messages(chat(), ids=i))
+            if not m or not m.file: return self.send({}, code=404)
+            if method == "DELETE":
+                run(tg.delete_messages(chat(), i)); index = None; return self.send({})
+            if p[0] == "thumb":
+                t = run(tg.download_media(m, bytes, thumb=1 if m.photo else -1))
+                return self.send(t or b"", "image/jpeg", 200 if t else 404)
+            self.stream(m, u.query)
+        except (BrokenPipeError, ConnectionResetError): pass
+        except Exception as e: self.send({"error": str(e)}, code=400)
+
+    def stream(self, m, query):
+        x = info(m); size = x["size"]; start, end = 0, size - 1
+        rng = self.headers.get("Range")
+        if rng:
+            a, b = rng.split("=")[1].split(",")[0].split("-")
+            if a: start, end = int(a), min(int(b) if b else end, end)
+            else: start = max(size - int(b), 0)
+        self.send_response(206 if rng else 200)
+        for k, v in (("Content-Type", x["mime"]), ("Accept-Ranges", "bytes"), ("Content-Length", end - start + 1)):
+            self.send_header(k, str(v))
+        if rng: self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+        if "dl=1" in query: self.send_header("Content-Disposition", "attachment; filename*=UTF-8''" + quote(x["name"]))
+        self.end_headers()
+        skip, left = start % BLOCK, end - start + 1
+        it = tg.iter_download(m.media, offset=start - skip, request_size=BLOCK, file_size=size).__aiter__()
+        try:
+            while left > 0:
+                part = bytes(run(it.__anext__())[skip:skip + left]); skip = 0; left -= len(part)
+                self.wfile.write(part)
+        except Exception: self.close_connection = True
+
+    def do_GET(self): self.handle_one("GET")
+    def do_POST(self): self.handle_one("POST")
+    def do_DELETE(self): self.handle_one("DELETE")
+
+srv = None
+def start(files_dir, cache_dir, page, token):
+    global DIR, CACHE, PAGE, TOKEN, srv
+    DIR, CACHE, PAGE, TOKEN = files_dir, cache_dir, page, token
+    if srv is None:
+        try:
+            with open(os.path.join(DIR, "config.json")) as f: cfg.update(json.load(f))
+        except OSError: pass
+        threading.Thread(target=loop.run_forever, daemon=True).start()
+        try: srv = ThreadingHTTPServer(("127.0.0.1", 8765), H)
+        except OSError: srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+    return srv.server_address[1]

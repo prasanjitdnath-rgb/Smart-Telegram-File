@@ -1,0 +1,121 @@
+<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Smart Telegram File</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js"></script>
+<style>
+:root{--bg:#000;--panel:#17141f;--text:#f4f2fa;--dim:#a49fb5;--accent:#8b5cf6}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px Roboto,system-ui,sans-serif}
+header{position:sticky;top:0;background:var(--bg);padding:12px;display:grid;gap:10px}
+h1{font-size:20px;margin:0}.row{display:flex;gap:8px;overflow-x:auto;align-items:center}
+button,.btn,input{font:inherit;color:inherit;background:var(--panel);border:0;border-radius:20px;padding:8px 14px;text-decoration:none;white-space:nowrap;cursor:pointer}
+button.on,.btn.main{background:var(--accent)}#q{flex:1;min-width:0}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:3px;padding:3px}
+.tile{position:relative;aspect-ratio:1;background:var(--panel);overflow:hidden;cursor:pointer}
+.tile img{width:100%;height:100%;object-fit:cover;position:absolute}
+.tile b{position:absolute;inset:0;display:grid;place-items:center;color:var(--accent);font-size:20px}
+.tile span{position:absolute;bottom:0;left:0;right:0;padding:4px 6px;background:#000b;font-size:12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+dialog{width:100%;height:100%;max-width:100%;max-height:100%;margin:0;border:0;padding:0;background:#000;color:var(--text)}
+dialog[open]{display:flex;flex-direction:column}
+#stage{flex:1;min-height:0;display:grid;place-items:center;touch-action:pan-y}
+#stage>*{max-width:100%;max-height:100%}#stage video,#stage iframe{width:100%;height:100%;border:0;background:#000}
+#stage iframe{background:#fff}#name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+dialog .row{padding:8px;flex-shrink:0}
+</style>
+<header>
+ <div class="row"><h1 style="flex:1">Smart Telegram File</h1><button id="cfg">Settings</button><button id="ref">Refresh</button><label class="btn main">Upload<input id="up" type="file" multiple hidden></label></div>
+ <div class="row"><input id="q" placeholder="Search files"></div>
+ <div class="row" id="tabs"></div><div id="status" role="status"></div>
+</header>
+<main id="grid"></main>
+<dialog id="setup" style="padding:24px;gap:12px;overflow:auto"></dialog>
+<dialog id="view">
+ <div class="row"><button id="back">Back</button><span id="name"></span><button id="speed">1x</button></div>
+ <div id="stage"></div>
+ <div class="row"><button id="prev">Previous</button><button id="next">Next</button><a class="btn main" id="dl">Download</a><button id="del">Delete</button></div>
+</dialog>
+<script>
+const $=id=>document.getElementById(id), H={'X-App':'1'};
+let all=[],list=[],cat='all',pos=0;
+const cats={all:'All',photo:'Photos',video:'Videos',app:'Apps',document:'Documents',other:'Other'};
+const size=n=>n>1e9?(n/1e9).toFixed(2)+' GB':n>1e6?(n/1e6).toFixed(1)+' MB':Math.ceil(n/1e3)+' KB';
+function el(tag,props){return Object.assign(document.createElement(tag),props)}
+async function load(r){$('status').textContent='Loading files…';
+ const res=await fetch('/api/files?refresh='+!!r);
+ if(!res.ok){$('status').textContent='Could not load files. Check the server log.';return}
+ all=await res.json();draw()}
+function draw(){
+ $('tabs').replaceChildren(...Object.entries(cats).map(([k,v])=>el('button',{textContent:v,className:k==cat?'on':'',onclick:()=>{cat=k;draw()}})));
+ const q=$('q').value.toLowerCase();
+ list=all.filter(f=>(cat=='all'||f.cat==cat)&&f.name.toLowerCase().includes(q));
+ $('status').textContent=list.length?list.length+' files':'No files here. Tap Upload to add some.';
+ $('grid').replaceChildren(...list.map((f,i)=>{
+  const t=el('div',{className:'tile',tabIndex:0,onclick:()=>show(i),onkeydown:e=>e.key=='Enter'&&show(i)});
+  t.append(el('b',{textContent:f.ext.slice(0,5)}));
+  if(f.cat=='photo'||f.cat=='video')t.append(el('img',{src:'/thumb/'+f.id,loading:'lazy',alt:'',onerror:e=>e.target.remove()}));
+  t.append(el('span',{textContent:f.name+', '+size(f.size)}));return t}))}
+async function show(i){
+ pos=(i+list.length)%list.length;const f=list[pos],url='/file/'+f.id,s=$('stage');
+ $('name').textContent=f.name;$('dl').href=url+'?dl=1&n='+encodeURIComponent(f.name);
+ $('speed').hidden=f.cat!='video';$('speed').textContent='1x';
+ let node;
+ if(f.cat=='photo')node=el('img',{src:url,alt:f.name});
+ else if(f.cat=='video'){node=el('video',{src:url,controls:true,autoplay:true,playsInline:true});
+  const key='t'+f.id;node.onloadedmetadata=()=>node.currentTime=+localStorage[key]||0;
+  node.ontimeupdate=()=>localStorage[key]=node.ended?0:node.currentTime;
+  node.ondblclick=e=>node.currentTime+=e.offsetX<node.clientWidth/2?-10:10}
+ else if(f.mime.startsWith('audio/'))node=el('audio',{src:url,controls:true,autoplay:true});
+ else if(f.ext=='pdf')node=el('p',{textContent:'Download this PDF to open it.'});
+ else node=el('p',{textContent:f.name+' ('+size(f.size)+'). Download it to open.'});
+ s.replaceChildren(node);if(!$('view').open)$('view').showModal();
+ if(['docx','xlsx','xls','csv','txt'].includes(f.ext)&&f.size<1e7){
+  node.textContent='Opening preview…';
+  const buf=await(await fetch(url)).arrayBuffer();let html;
+  if(f.ext=='docx')html=(await mammoth.convertToHtml({arrayBuffer:buf})).value;
+  else if(f.ext=='txt'){html='<pre></pre>'}
+  else{const wb=XLSX.read(buf);html=wb.SheetNames.map(n=>XLSX.utils.sheet_to_html(wb.Sheets[n])).join('')}
+  if(list[pos]!==f)return;
+  if(f.ext=='txt'){const p=el('pre',{textContent:new TextDecoder().decode(buf)});html=p.outerHTML}
+  s.replaceChildren(el('iframe',{sandbox:'',srcdoc:'<style>td{border:1px solid #ccc;padding:4px}table{border-collapse:collapse}</style>'+html}))}}
+function close(){$('stage').replaceChildren();$('view').close()}
+$('back').onclick=close;$('view').oncancel=()=>$('stage').replaceChildren();
+$('prev').onclick=()=>show(pos-1);$('next').onclick=()=>show(pos+1);
+document.onkeydown=e=>{if($('view').open){if(e.key=='ArrowRight')show(pos+1);if(e.key=='ArrowLeft')show(pos-1)}};
+let x0=null;
+$('stage').ontouchstart=e=>x0=e.touches.length==1&&e.target.tagName=='IMG'?e.touches[0].clientX:null;
+$('stage').ontouchend=e=>{if(x0===null)return;const d=e.changedTouches[0].clientX-x0;if(Math.abs(d)>50)show(pos+(d<0?1:-1))};
+$('speed').onclick=()=>{const v=$('stage').querySelector('video'),r=[1,1.25,1.5,2,.5];v.playbackRate=r[(r.indexOf(v.playbackRate)+1)%5];$('speed').textContent=v.playbackRate+'x'};
+$('del').onclick=async()=>{const b=$('del'),f=list[pos];
+ if(b.textContent=='Delete'){b.textContent='Tap again to delete';setTimeout(()=>b.textContent='Delete',3000);return}
+ const r=await fetch('/api/files/'+f.id,{method:'DELETE',headers:H});
+ if(r.ok){all=all.filter(a=>a.id!=f.id);close();draw()}};
+$('up').onchange=async e=>{let failed=[];
+ for(const f of e.target.files){await new Promise(done=>{
+  const x=new XMLHttpRequest(),d=f;
+  x.open('POST','/api/upload');x.setRequestHeader('X-Name',encodeURIComponent(f.name));
+  x.upload.onprogress=p=>{const n=Math.round(p.loaded/p.total*100);$('status').textContent=n<100?f.name+': '+n+'%':f.name+': sending to Telegram…'};
+  x.onload=()=>{x.status==200?all.unshift(JSON.parse(x.response)):failed.push(f.name);done()};
+  x.onerror=()=>{failed.push(f.name);done()};x.send(d)})}
+ e.target.value='';draw();if(failed.length)$('status').textContent='Upload failed: '+failed.join(', ')};
+$('q').oninput=draw;$('ref').onclick=()=>load(true);boot();
+const post=(u,b)=>fetch(u,{method:'POST',body:JSON.stringify(b)}).then(r=>r.json());
+const forms={keys:['Get API keys at my.telegram.org','API ID','API hash'],phone:['Sign in','Phone with country code'],code:['Enter the code Telegram sent you','Login code'],password:['Two-step verification','Password']};
+async function boot(){const s=await(await fetch('/api/state')).json();
+ if(s.error)return setup('keys',s.error);
+ if(s.step!='ready')return setup(s.step);
+ $('setup').close();load()}
+function setup(step,err){const d=$('setup'),[title,...labels]=forms[step];
+ const inputs=labels.map(l=>el('input',{placeholder:l,type:step=='password'?'password':'text'}));
+ const b=el('button',{textContent:'Continue',className:'on',onclick:async()=>{b.disabled=true;
+  const r=await post('/api/login',{action:step,a:inputs[0].value,b:inputs[1]?.value});
+  r.error?setup(step,r.error):boot()}});
+ const back=el('button',{textContent:'Change API keys',onclick:()=>setup('keys')});
+ d.replaceChildren(el('h1',{textContent:title}),...inputs,el('p',{textContent:err||''}),b,...(step=='keys'?[]:[back]));
+ if(!d.open)d.showModal()}
+$('cfg').onclick=async()=>{const d=$('setup'),chats=await(await fetch('/api/chats')).json();
+ d.replaceChildren(el('h1',{textContent:'Where to store files'}),
+  el('button',{textContent:'Close',onclick:()=>d.close()}),
+  ...chats.map(c=>el('button',{textContent:c.name,onclick:async()=>{await post('/api/chat',c);d.close();all=[];draw();load(true)}})),
+  el('button',{textContent:'Log out',className:'on',onclick:async()=>{await post('/api/login',{action:'logout'});all=[];draw();boot()}}));
+ d.showModal()};
+function back(){if($('view').open){close();return true}return false}
+</script>
