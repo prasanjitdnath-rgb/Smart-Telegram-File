@@ -13,6 +13,9 @@ import android.webkit.MimeTypeMap
 import android.widget.FrameLayout
 import android.widget.Toast
 import com.chaquo.python.Python
+import org.videolan.libvlc.LibVLC
+import org.videolan.libvlc.Media
+import org.videolan.libvlc.MediaPlayer
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
@@ -27,7 +30,26 @@ class MainActivity : Activity() {
         super.onCreate(state)
         val root = FrameLayout(this)
         web = WebView(this)
-        root.addView(web); setContentView(root)
+        val video = org.videolan.libvlc.util.VLCVideoLayout(this)
+        root.setBackgroundColor(0xFF000000.toInt())
+        root.addView(video); root.addView(web); setContentView(root)
+        vlc = LibVLC(this, arrayListOf("--network-caching=1500"))
+        mp = MediaPlayer(vlc); mp.attachViews(video, null, false, true)
+        mp.setEventListener { e ->
+            when (e.type) {
+                MediaPlayer.Event.Buffering -> ev("buffer", e.buffering.toInt())
+                MediaPlayer.Event.Playing -> ev("playing")
+                MediaPlayer.Event.Paused -> ev("paused")
+                MediaPlayer.Event.TimeChanged -> ev("time", e.timeChanged / 1000.0)
+                MediaPlayer.Event.LengthChanged -> ev("length", e.lengthChanged / 1000.0)
+                MediaPlayer.Event.EndReached -> ev("end")
+                MediaPlayer.Event.EncounteredError -> ev("error")
+                MediaPlayer.Event.Vout -> mp.currentVideoTrack?.let {
+                    ev("size", if (it.orientation >= 4) it.height else it.width, if (it.orientation >= 4) it.width else it.height) }
+            }
+        }
+        web.setBackgroundColor(0)
+        web.addJavascriptInterface(Video(), "V")
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
         web.settings.mediaPlaybackRequiresUserGesture = false
@@ -52,11 +74,19 @@ class MainActivity : Activity() {
         }
         window.statusBarColor = 0xFF0C0A12.toInt()
         window.navigationBarColor = 0xFF0C0A12.toInt()
-        val port = Python.getInstance().getModule("server")
-            .callAttr("start", filesDir.absolutePath, cacheDir.absolutePath,
-                assets.open("index.html").bufferedReader().readText(), token).toInt()
-        base = "http://127.0.0.1:$port"
-        CookieManager.getInstance().setCookie(base, "k=$token") { web.loadUrl(base) }
+        web.loadDataWithBaseURL(null, """<body style="margin:0;height:100vh;display:grid;place-content:center;justify-items:center;gap:18px;background:#0c0a12;color:#f5f3fa;font:20px sans-serif">
+<style>@keyframes p{50%{transform:scale(1.12)}}@keyframes r{to{transform:rotate(360deg)}}</style>
+<div style="width:96px;height:96px;border-radius:28px;background:linear-gradient(135deg,#a78bfa,#4c1d95);animation:p 1.2s infinite"></div>Telegram
+<div style="width:30px;height:30px;border-radius:50%;border:3px solid #8b5cf655;border-top-color:#8b5cf6;animation:r .8s linear infinite"></div></body>""", "text/html", "utf-8", null)
+        val page = assets.open("index.html").bufferedReader().readText()
+        Thread {
+            val port = Python.getInstance().getModule("server")
+                .callAttr("start", filesDir.absolutePath, cacheDir.absolutePath, page, token).toInt()
+            runOnUiThread {
+                base = "http://127.0.0.1:$port"
+                CookieManager.getInstance().setCookie(base, "k=$token") { web.loadUrl(base) }
+            }
+        }.start()
     }
 
     private var vol = -1f
@@ -94,6 +124,27 @@ class MainActivity : Activity() {
     }
 
     private var base = ""
+    private lateinit var vlc: LibVLC
+    private lateinit var mp: MediaPlayer
+    private fun ev(name: String, a: Any = 0, b: Any = 0) = js("window.vlcEvent&&vlcEvent('$name',$a,$b)")
+
+    inner class Video {
+        @JavascriptInterface fun play(path: String) = runOnUiThread {
+            mp.stop()
+            val media = Media(vlc, Uri.parse("$base$path?k=$token"))
+            media.setHWDecoderEnabled(true, false); mp.media = media; media.release(); mp.play()
+        }
+        @JavascriptInterface fun resume() = runOnUiThread { mp.play() }
+        @JavascriptInterface fun pause() = runOnUiThread { mp.pause() }
+        @JavascriptInterface fun stop() = runOnUiThread { mp.stop() }
+        @JavascriptInterface fun seek(sec: Double) = runOnUiThread { mp.time = (sec * 1000).toLong() }
+        @JavascriptInterface fun rate(r: Float) = runOnUiThread { mp.rate = r }
+        @JavascriptInterface fun mute(on: Boolean) = runOnUiThread { mp.volume = if (on) 0 else 100 }
+        @JavascriptInterface fun fit(fill: Boolean) = runOnUiThread {
+            mp.videoScale = if (fill) MediaPlayer.ScaleType.SURFACE_FILL else MediaPlayer.ScaleType.SURFACE_BEST_FIT
+        }
+    }
+    override fun onDestroy() { mp.release(); vlc.release(); super.onDestroy() }
     private val queue = java.util.concurrent.Executors.newSingleThreadExecutor()
 
     private fun js(code: String) = runOnUiThread { web.evaluateJavascript(code, null) }
@@ -137,7 +188,7 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         super.onStop()
-        js("document.querySelector('video')?.pause()")
+        if (mp.isPlaying) mp.pause()
     }
 
     override fun onActivityResult(req: Int, res: Int, data: Intent?) {

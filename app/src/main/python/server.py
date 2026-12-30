@@ -1,4 +1,4 @@
-import asyncio, json, os, tempfile, threading
+import asyncio, json, os, tempfile, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import quote, unquote, urlparse
 from Crypto.Cipher import AES as C
@@ -32,7 +32,7 @@ def save():
 
 async def connect():
     global tg
-    if tg is None: tg = TelegramClient(os.path.join(DIR, "tg"), int(cfg["api_id"]), cfg["api_hash"])
+    if tg is None: tg = TelegramClient(os.path.join(DIR, "tg"), int(cfg["api_id"]), cfg["api_hash"], flood_sleep_threshold=120)
     if not tg.is_connected(): await tg.connect()
 
 async def state():
@@ -58,9 +58,26 @@ async def do_login(d):
         await tg.log_out(); tg = None; clear(); login.clear(); cfg.pop("chats", None); save()
     return await state()
 
+msgs = {}  # recent messages, so video seeking does not ask Telegram every time
+def store_path(): return os.path.join(DIR, "index.json")
+def load_store():
+    global index
+    if index is None:
+        try:
+            with open(store_path()) as f: index = json.load(f)
+        except (OSError, ValueError): index = {}
+    return index
+def keep():
+    with open(store_path(), "w") as f: json.dump(index, f)
+def put(x, c, mid):
+    s = load_store().setdefault(str(c["id"]), {"items": {}, "top": 0, "low": 0})
+    s["items"][x["id"]] = x; keep()
+def drop(c, key):
+    load_store().get(str(c), {}).get("items", {}).pop(key, None); keep()
 def clear():
     global index
-    index = None
+    index = None; msgs.clear()
+    if os.path.exists(store_path()): os.remove(store_path())
     for n in os.listdir(CACHE):
         if n.startswith("t_"): os.remove(os.path.join(CACHE, n))
 
@@ -83,21 +100,28 @@ def info(m, c):
     elif ext in ("pdf", "doc", "docx", "xls", "xlsx", "csv", "ppt", "pptx", "txt"): cat = "document"
     else: cat = "other"
     return {"id": f"{c['id']}_{m.id}", "chat": c["name"], "name": name, "ext": ext, "cat": cat,
-            "mime": mime, "size": f.size or 0, "date": int(m.date.timestamp())}
+            "mime": mime, "size": f.size or 0, "duration": int(f.duration or 0), "date": int(m.date.timestamp())}
 
 async def files(refresh, more=False):
-    global index, LIMIT
-    if more: LIMIT += 1000
-    if index is None or refresh:
-        await tg.get_dialogs()
-        found = {}
-        for c in chosen():
+    store = load_store(); resolved = False; out = []
+    for c in chosen():
+        k = str(c["id"]); s = store.get(k)
+        if s is None or refresh or more:
+            if s is None: args = {"limit": 1000}
+            elif more: args = {"limit": 1000, "offset_id": s["low"]}
+            else: args = {"limit": None, "min_id": s["top"]}  # only new messages
             try:
-                async for m in tg.iter_messages(cid(c["id"]), limit=LIMIT):
-                    if m.file: x = info(m, c); found[x["id"]] = x
-            except Exception: pass  # skip chats that cannot be read
-        index = found
-    return list(index.values())
+                if not resolved: await tg.get_dialogs(); resolved = True
+                new = s or {"items": {}, "top": 0, "low": 0}
+                async for m in tg.iter_messages(cid(c["id"]), wait_time=1, **args):
+                    new["top"] = max(new["top"], m.id); new["low"] = min(new["low"] or m.id, m.id)
+                    if m.file: x = info(m, c); new["items"][x["id"]] = x
+                s = store[k] = new
+            except Exception:
+                if s is None: continue
+        out += s["items"].values()
+    keep()
+    return out
 
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -109,7 +133,7 @@ class H(BaseHTTPRequestHandler):
     def handle_one(self, method):
         global index
         u = urlparse(self.path); p = u.path.strip("/").split("/")
-        if f"k={TOKEN}" not in self.headers.get("Cookie", ""): return self.send({}, code=403)
+        if f"k={TOKEN}" not in self.headers.get("Cookie", "") + "&" + u.query: return self.send({}, code=403)
         try:
             size = int(self.headers.get("Content-Length", 0))
             if method == "GET" and p == [""]: return self.send(PAGE.encode(), "text/html; charset=utf-8")
@@ -131,15 +155,16 @@ class H(BaseHTTPRequestHandler):
                             if not b: raise IOError("Upload interrupted")
                             out.write(b); size -= len(b)
                     m = run(tg.send_file(cid(c["id"]), path, force_document=True))
-                if index is not None: index[f"{c['id']}_{m.id}"] = info(m, c)
+                if index is not None: put(info(m, c), c, m.id)
                 return self.send(info(m, c))
             key = unquote(p[-1]); cache = os.path.join(CACHE, "t_" + os.path.basename(key))
             if p[0] == "thumb" and os.path.exists(cache):
                 with open(cache, "rb") as f: return self.send(f.read(), "image/jpeg")
-            c, i = key.rsplit("_", 1); i = int(i); m = run(tg.get_messages(cid(c), ids=i))
+            c, i = key.rsplit("_", 1); i = int(i); m = msgs.get(key, (0, None))[1] if time.time() - msgs.get(key, (0, None))[0] < 1800 else None
+            if not m: m = run(tg.get_messages(cid(c), ids=i)); msgs[key] = (time.time(), m)
             if not m or not m.file: return self.send({}, code=404)
             if method == "DELETE":
-                run(tg.delete_messages(cid(c), i)); index = None; return self.send({})
+                run(tg.delete_messages(cid(c), i)); drop(c, key); msgs.pop(key, None); return self.send({})
             if p[0] == "thumb":
                 t = run(tg.download_media(m, bytes, thumb=1 if m.photo else -1))
                 if t:

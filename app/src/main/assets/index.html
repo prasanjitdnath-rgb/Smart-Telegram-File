@@ -1,5 +1,27 @@
 <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js">P.save='M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z';P.horn='M3 10v4h3l8 5V5L6 10zm14-2v8a4 4 0 0 0 0-8z';
+const busy=t=>{const b=$('busy');if(b.matches(':popover-open'))b.hidePopover();if(t){b.lastChild.textContent=t;b.showPopover()}};
+const net=window.fetch.bind(window);window.fetch=async(u,o)=>{const w=/api\/(state|login|chat|files)/.test(u);w&&busy('Please wait…');try{return await net(u,o)}finally{w&&busy()}};
+const cols=()=>+localStorage['cols_'+cat]||3;$('cols').onchange=()=>{localStorage['cols_'+cat]=$('cols').value;draw()};
+const bar=()=>$('seek').style.setProperty('--p',100*$('seek').value/($('seek').max||1)+'%');$('seek').addEventListener('input',bar);
+function vlc(f,url){const n=el('div',{className:'vlc'}),k='t'+f.id,s={t:0,d:0,p:false,r:1,m:false,end:false,resumed:false};
+ const icon=()=>{$('play').innerHTML=ic(s.p?'play':'pause');ui(true)};
+ Object.defineProperties(n,{currentTime:{get:()=>s.t,set:v=>{s.t=v;V.seek(v)}},duration:{get:()=>s.d},paused:{get:()=>s.p},playbackRate:{get:()=>s.r,set:v=>{s.r=v;V.rate(v)}},muted:{get:()=>s.m,set:v=>{s.m=v;V.mute(v)}}});
+ n.play=()=>{s.end?V.play(url):V.resume();s.end=false};n.pause=()=>V.pause();
+ n.on=(e,a,b)=>{
+  if(e=='buffer')busy(a<100?'Buffering '+a+'%':'');
+  if(e=='playing'){s.p=false;icon()}if(e=='paused'){s.p=true;icon()}
+  if(e=='time'){s.t=a;$('seek').value=a;bar();$('cur').textContent=time(a);localStorage[k]=a}
+  if(e=='length'){s.d=a;$('seek').max=a;$('dur').textContent=time(a);if(!s.resumed){s.resumed=true;const at=+localStorage[k]||0;if(at<a-5)V.seek(at)}}
+  if(e=='size')A.orient(a>b?'land':'port');
+  if(e=='end'){s.end=s.p=true;localStorage[k]=0;icon();list[pos+1]?.cat=='video'&&show(pos+1)}
+  if(e=='error'){busy();hud('Cannot play this video')}};
+ $('seek').value=0;bar();$('cur').textContent=$('dur').textContent='0:00';busy('Loading video…');V.play(url);return n}
+window.vlcEvent=(e,a,b)=>vid()?.on?.(e,a,b);
+new MutationObserver(()=>{const v=$('stage').querySelector('.vlc');document.body.classList.toggle('playing',!!v);if(!v){V.stop();$('stage').querySelector('img')||busy()}}).observe($('stage'),{childList:true});
+$('fit').onclick=()=>{const v=vid();v.fill=!v.fill;V.fit(v.fill)};
+boot();
+</script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js"></script>
 <style>
 :root{--bg:#0c0a12;--card:#191524;--text:#f5f3fa;--dim:#9c96ad;--accent:#8b5cf6}
@@ -29,6 +51,13 @@ dialog{border:0;padding:0;color:var(--text);background:var(--bg)}
 #seek{flex:1;accent-color:var(--accent)}#hud{position:absolute;top:22%;left:50%;transform:translateX(-50%);background:#000c;padding:8px 16px;border-radius:20px;z-index:3}
 #unlock{position:absolute;left:16px;top:50%;z-index:3}
 #older{display:block;margin:8px auto 90px}#selbar{position:fixed;inset:auto 0 0;z-index:3;background:var(--card);padding:10px;justify-content:space-around}.tile.sel{outline:3px solid var(--accent);outline-offset:-3px}.tile{user-select:none;-webkit-touch-callout:none}.tile img{pointer-events:none}
+.tile i{position:absolute;font:normal 10px Roboto;color:#fff;background:#000b;border-radius:6px;padding:2px 5px}.du{top:5px;right:5px}.sz{bottom:5px;right:5px}
+.tile span{padding-right:56px}#grid[data-c="1"] .tile{aspect-ratio:16/9}#grid[data-c="4"] .sz{display:none}#grid[data-c="4"] span{padding-right:5px}
+#seek{appearance:none;height:7px;border-radius:7px;padding:0;background:linear-gradient(90deg,var(--accent) var(--p,0%),#fff5 var(--p,0%))}#seek::-webkit-slider-thumb{appearance:none;width:22px;height:22px;border-radius:50%;background:var(--accent)}
+.vlc{width:100%;height:100%}body.playing,body.playing #view,body.playing #view::backdrop{background:transparent}body.playing>header,body.playing>main,body.playing>#older{visibility:hidden}
+#busy{border:0;background:#000a;color:#fff;border-radius:18px;padding:18px 24px;text-align:center;pointer-events:none}#busy b{display:block;width:44px;height:44px;margin:0 auto 10px;border-radius:50%;border:4px solid #fff3;border-top-color:var(--accent);animation:r .8s linear infinite}
+@keyframes r{to{transform:rotate(360deg)}}@keyframes up{from{opacity:0;transform:translateY(24px)}}@media(prefers-reduced-motion:no-preference){#setup[open],#sheet[open],.tile{animation:up .25s both}}
+.top{position:sticky;top:0;z-index:2;background:var(--bg);padding:14px 0 10px;display:flex;flex-wrap:wrap;gap:8px}#setup.chooser{padding-top:0}
 </style>
 <header>
  <div class="row"><div class="logo" data-i="logo"></div><h1 class="grow">Telegram</h1>
@@ -37,7 +66,7 @@ dialog{border:0;padding:0;color:var(--text);background:var(--bg)}
  <input id="q" placeholder="Search files">
  <div class="row" id="tabs"></div>
  <div class="row"><select id="group"><option value="">No grouping</option><option value="month">Group by month</option><option value="cat">Group by type</option><option value="chat">Group by chat</option></select>
-  <select id="sort"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="name">Name A–Z</option><option value="size">Largest first</option></select></div>
+  <select id="sort"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="name">Name A–Z</option><option value="size">Largest first</option></select><select id="cols" aria-label="Columns"><option value="1">1 col</option><option value="2">2 col</option><option value="3">3 col</option><option value="4">4 col</option></select></div>
  <div id="status" role="status"></div>
 </header>
 <main id="grid"></main>
@@ -53,6 +82,7 @@ dialog{border:0;padding:0;color:var(--text);background:var(--bg)}
  <button id="unlock" data-i="lock" hidden></button>
 </dialog>
 <dialog id="sheet"></dialog>
+<div id="busy" popover="manual"><b></b><span></span></div>
 <script>
 const $=id=>document.getElementById(id),el=(t,p)=>Object.assign(document.createElement(t),p);
 const P={logo:'M6 19a5 5 0 0 1-.5-10A7 7 0 0 1 19 10a4.5 4.5 0 0 1-.5 9z',back:'M20 11H8l5.5-5.5L12 4l-8 8 8 8 1.5-1.5L8 13h12z',more:'M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',play:'M8 5v14l11-7z',pause:'M6 19h4V5H6zm8-14v14h4V5z',prev:'M6 6h2v12H6zm3.500 6 8.500 6V6z',next:'M6 18l8.500-6L6 6zM16 6v12h2V6z',lock:'M18 8h-1V6A5 5 0 0 0 7 6v2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2zM9 6a3 3 0 0 1 6 0v2H9z',sound:'M3 9v6h4l5 5V4L7 9zm13.500 3A4.500 4.500 0 0 0 14 8v8a4.500 4.500 0 0 0 2.500-4z',mute:'M3 9v6h4l5 5V4L7 9zm12 0 6 6-1.400 1.400-6-6zm4.600-1.400L21 9l-6 6-1.400-1.400z',fit:'M3 5h18v14H3zm2 2v10h14V7z',pip:'M19 11h-8v6h8zm4 8V5a2 2 0 0 0-2-2H3a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2zm-2 0H3V5h18z',rotate:'M7 14H5v5h5v-2H7zm-2-4h2V7h3V5H5zm12 7h-3v2h5v-5h-2zM14 5v2h3v3h2V5z',refresh:'M17.650 6.350A8 8 0 1 0 19.700 14h-2.100A6 6 0 1 1 12 6c1.700 0 3.100.7 4.200 1.800L13 11h7V4z',chats:'M20 2H4a2 2 0 0 0-2 2v18l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2z',upload:'M9 16h6v-6h4l-7-7-7 7h4zm-4 2h14v2H5z',download:'M19 9h-4V3H9v6H5l7 7zM5 18v2h14v-2z',delete:'M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6zM19 4h-3.500l-1-1h-5l-1 1H5v2h14z',info:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-6h2zm0-8h-2V7h2z',all:'M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z',photo:'M21 19V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2zM8.500 13.500l2.500 3 3.500-4.500 4.500 6H5z',video:'M17 10.500V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.500l4 4v-11z',app:'M17 1H7a2 2 0 0 0-2 2v18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V3a2 2 0 0 0-2-2zm0 18H7V5h10z',document:'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zm-1 7V3.500L18.500 9z',other:'M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8z',check:'M9 16.200 4.800 12l-1.400 1.400L9 19 21 7l-1.400-1.400z'};
@@ -81,8 +111,8 @@ function draw(){
  for(const[k,items]of groups){if(k)nodes.push(el('h2',{textContent:k+' ('+items.length+')'}));
   for(const f of items){const n=i++,t=el('div',{className:'tile'+(picked.has(f.id)?' sel':''),tabIndex:0,onclick:()=>picked.size?pick(f,t):show(n),oncontextmenu:e=>{e.preventDefault();pick(f,t)}});icon(t,f.cat);
    if(f.cat=='photo'||f.cat=='video')t.append(el('img',{src:'/thumb/'+f.id,loading:'lazy',alt:'',onerror:e=>e.target.remove()}));
-   t.append(el('span',{textContent:f.name+', '+size(f.size)}));nodes.push(t)}}
- $('grid').replaceChildren(...nodes)}
+   const max=[34,16,9,6][cols()-1];t.append(el('span',{textContent:f.name.length>max?f.name.slice(0,max)+'..':f.name}),el('i',{textContent:size(f.size),className:'sz'}));if(f.duration)t.append(el('i',{textContent:time(f.duration),className:'du'}));nodes.push(t)}}
+ $('grid').replaceChildren(...nodes);$('grid').style.gridTemplateColumns=`repeat(${cols()},1fr)`;$('grid').dataset.c=$('cols').value=cols()}
 const picked=new Set();
 const path=f=>'/file/'+f.id+'?dl=1&n='+encodeURIComponent(f.name);
 function note(t){$('status').textContent=t;if($('view').open)hud(t)}
@@ -96,7 +126,7 @@ function selbar(){const b=$('selbar');b.hidden=!picked.size;if(!picked.size)retu
    for(const f of chosenFiles()){const r=await fetch('/api/files/'+f.id,{method:'DELETE'});r.ok?all=all.filter(a=>a.id!=f.id):bad++}
    unpick();if(bad)note(bad+' could not be deleted')},'on'))),
   btn('back','',unpick))}
-const vid=()=>$('stage').querySelector('video');
+const vid=()=>$('stage').querySelector('video,.vlc');
 function hud(t){$('hud').textContent=t;$('hud').hidden=false;clearTimeout(hudT);hudT=setTimeout(()=>$('hud').hidden=true,800)}
 function ui(on){const v=list[pos]?.cat=='video';document.querySelectorAll('.ui').forEach(e=>e.hidden=!on||locked||(!v&&e.classList.contains('vid')));
  $('speed').hidden=$('lock').hidden=!on||locked||!v;$('unlock').hidden=!on||!locked;clearTimeout(hide);
@@ -105,13 +135,8 @@ async function show(i){
  pos=(i+list.length)%list.length;const f=list[pos],url='/file/'+f.id,s=$('stage');
  $('name').textContent=f.name;$('speed').textContent='1x';locked=false;
  let node;
- if(f.cat=='photo')node=el('img',{src:url,alt:f.name});
- else if(f.cat=='video'){node=el('video',{src:url,autoplay:true,playsInline:true});const k='t'+f.id;
-  node.onloadedmetadata=()=>{node.currentTime=+localStorage[k]||0;$('seek').max=node.duration;$('dur').textContent=time(node.duration);A.orient(node.videoWidth>node.videoHeight?'land':'port')};
-  node.ontimeupdate=()=>{$('seek').value=node.currentTime;$('cur').textContent=time(node.currentTime);localStorage[k]=node.ended?0:node.currentTime};
-  node.onplay=node.onpause=()=>{$('play').innerHTML=ic(node.paused?'play':'pause');ui(true)};
-  node.onended=()=>list[pos+1]?.cat=='video'&&show(pos+1);
-  node.onerror=()=>hud('This format cannot play here. Download it.')}
+ if(f.cat=='photo'){busy('Loading photo…');node=el('img',{alt:f.name,onload:()=>busy(),onerror:()=>busy(),src:url})}
+ else if(f.cat=='video')node=vlc(f,url);
  else if(f.mime.startsWith('audio/'))node=el('audio',{src:url,controls:true,autoplay:true});
  else{A.orient('');node=el('p',{textContent:f.ext=='pdf'?'Tap the menu, then Open with another app.':f.name+' ('+size(f.size)+')'})}
  if(f.cat!='video')A.orient('');
@@ -184,7 +209,7 @@ async function boot(){const s=await(await fetch('/api/state')).json();
  if(s.error){const d=$('setup');d.replaceChildren(el('h1',{textContent:'Cannot reach Telegram'}),el('p',{textContent:s.error}),btn('refresh','Try again',()=>boot(),'on'),btn('lock','Change API keys',()=>setup('keys')));d.open||d.showModal();return}
  if(s.step!='ready')return setup(s.step);
  chosen=s.chosen;$('setup').close();load()}
-function setup(step,err){const d=$('setup'),[title,...labels]=forms[step];
+function setup(step,err){$('setup').className='';const d=$('setup'),[title,...labels]=forms[step];
  const inputs=labels.map(l=>el('input',{placeholder:l,type:step=='password'?'password':'text'}));
  const b=el('button',{textContent:'Continue',className:'on',onclick:async()=>{b.disabled=true;
   const r=await post('/api/login',{action:step,a:inputs[0].value,b:inputs[1]?.value});
@@ -192,20 +217,19 @@ function setup(step,err){const d=$('setup'),[title,...labels]=forms[step];
  const back=el('button',{textContent:'Change API keys',onclick:()=>setup('keys')});
  d.replaceChildren(el('h1',{textContent:title}),...inputs,el('p',{textContent:err||''}),b,...(step=='keys'?[]:[back]));
  if(!d.open)d.showModal()}
-$('cfg').onclick=async()=>{const d=$('setup');$('status').textContent='Loading chats…';
- const r=await(await fetch('/api/chats')).json();draw();const sel=new Set(r.chosen);
- const save=btn('check','',async()=>{chosen=r.chats.filter(c=>sel.has(String(c.id)));await post('/api/chat',chosen);d.close();all=[];draw();load(true)},'on');
- const paint=()=>{save.lastChild.textContent=' Show '+sel.size+' selected';save.disabled=!sel.size;
-  rows.forEach((b,i)=>{const on=sel.has(String(r.chats[i].id));b.style.outline=on?'2px solid var(--accent)':'';b.lastChild.hidden=!on})};
- const rows=r.chats.map(c=>{const b=btn({me:'logo',group:'chats',channel:'upload'}[c.type],'',()=>{const k=String(c.id);sel.has(k)?sel.delete(k):sel.add(k);paint()},'row');
+const openChats=async keep=>{const d=$('setup'),r=await(await fetch('/api/chats')).json();
+ const ids=(keep||r.chosen).filter(k=>r.chats.some(c=>String(c.id)==k));
+ const sel=new Set(ids.length?ids:['me']);
+ const save=btn('check','',async()=>{chosen=r.chats.filter(c=>sel.has(String(c.id)));await post('/api/chat',chosen);d.close();all=[];draw();load(false)},'on');
+ const paint=()=>{save.lastChild.textContent=' Show '+sel.size;rows.forEach((b,i)=>{const on=sel.has(String(r.chats[i].id));b.style.outline=on?'2px solid var(--accent)':'';b.lastChild.hidden=!on})};
+ const rows=r.chats.map(c=>{const b=btn({me:'save',group:'chats',channel:'horn'}[c.type],'',()=>{const k=String(c.id);sel.has(k)?sel.delete(k):sel.add(k);sel.size||sel.add('me');paint()},'row');
   b.append(el('span',{className:'grow',textContent:c.name,style:'text-align:left'}),el('span',{innerHTML:ic('check')}));return b});
  save.append(el('span'));
- d.replaceChildren(el('h1',{textContent:'Choose chats'}),
-  el('div',{className:'row'}),...rows,save,
-  btn('back','Cancel',()=>d.close()),el('small',{textContent:'Version 3.0'}),btn('lock','Log out',async()=>{await post('/api/login',{action:'logout'});all=[];draw();boot()}));
- d.children[1].append(btn('check','Select all',()=>{r.chats.forEach(c=>sel.add(String(c.id)));paint()}),btn('delete','Clear',()=>{sel.clear();paint()}));
- paint();d.open||d.showModal()};
+ const top=el('div',{className:'top'});
+ top.append(btn('back','Back',()=>d.close()),btn('check','Select all',()=>{r.chats.forEach(c=>sel.add(String(c.id)));paint()}),btn('refresh','Refresh',()=>openChats([...sel])),btn('delete','Clear',()=>{sel.clear();sel.add('me');paint()}),
+  btn('lock','Log out',async()=>{await post('/api/login',{action:'logout'});all=[];draw();boot()}),save);
+ d.className='chooser';d.replaceChildren(top,...rows,el('small',{textContent:'Version 4.1'}));paint();d.open||d.showModal()};
+$('cfg').onclick=()=>openChats();
 function back(){if($('sheet').open){$('sheet').close();return true}
  if($('view').open){locked||close();return true}if(picked.size){unpick();return true}return false}
-boot();
 </script>
