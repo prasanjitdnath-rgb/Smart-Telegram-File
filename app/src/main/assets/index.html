@@ -1,27 +1,5 @@
 <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js">P.save='M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z';P.horn='M3 10v4h3l8 5V5L6 10zm14-2v8a4 4 0 0 0 0-8z';
-const busy=t=>{const b=$('busy');if(b.matches(':popover-open'))b.hidePopover();if(t){b.lastChild.textContent=t;b.showPopover()}};
-const net=window.fetch.bind(window);window.fetch=async(u,o)=>{const w=/api\/(state|login|chat|files)/.test(u);w&&busy('Please wait…');try{return await net(u,o)}finally{w&&busy()}};
-const cols=()=>+localStorage['cols_'+cat]||3;$('cols').onclick=()=>{localStorage['cols_'+cat]=cols()%4+1;draw()};$('chip').onclick=()=>openChats();
-const bar=()=>$('seek').style.setProperty('--p',100*$('seek').value/($('seek').max||1)+'%');$('seek').addEventListener('input',bar);
-function vlc(f,url){const n=el('div',{className:'vlc'}),k='t'+f.id,s={t:0,d:0,p:false,r:1,m:false,end:false,resumed:false};
- const icon=()=>{$('play').innerHTML=ic(s.p?'play':'pause');ui(true)};
- Object.defineProperties(n,{currentTime:{get:()=>s.t,set:v=>{s.t=v;V.seek(v)}},duration:{get:()=>s.d},paused:{get:()=>s.p},playbackRate:{get:()=>s.r,set:v=>{s.r=v;V.rate(v)}},muted:{get:()=>s.m,set:v=>{s.m=v;V.mute(v)}}});
- n.play=()=>{s.end?V.play(url):V.resume();s.end=false};n.pause=()=>V.pause();
- n.on=(e,a,b)=>{
-  if(e=='buffer')busy(a<100?'Buffering '+a+'%':'');
-  if(e=='playing'){s.p=false;icon()}if(e=='paused'){s.p=true;icon()}
-  if(e=='time'){s.t=a;$('seek').value=a;bar();$('cur').textContent=time(a);localStorage[k]=a}
-  if(e=='length'){s.d=a;$('seek').max=a;$('dur').textContent=time(a);if(!s.resumed){s.resumed=true;const at=+localStorage[k]||0;if(at<a-5)V.seek(at)}}
-  if(e=='size')A.orient(a>b?'land':'port');
-  if(e=='end'){s.end=s.p=true;localStorage[k]=0;icon();list[pos+1]?.cat=='video'&&show(pos+1)}
-  if(e=='error'){busy();hud('Cannot play this video')}};
- $('seek').value=0;bar();$('cur').textContent=$('dur').textContent='0:00';busy('Loading video…');V.play(url);return n}
-window.vlcEvent=(e,a,b)=>vid()?.on?.(e,a,b);
-new MutationObserver(()=>{const v=$('stage').querySelector('.vlc');document.body.classList.toggle('playing',!!v);if(!v){V.stop();$('stage').querySelector('img')||busy()}}).observe($('stage'),{childList:true});
-$('fit').onclick=()=>{const v=vid();v.fill=!v.fill;V.fit(v.fill)};
-boot().catch(e=>{$('status').textContent='Could not start: '+e.message+'. Close and reopen the app.'});
-</script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js"></script>
 <style>
 :root{--bg:#0c0a12;--card:#191524;--text:#f5f3fa;--dim:#9c96ad;--accent:#8b5cf6}
@@ -229,8 +207,30 @@ const openChats=async keep=>{const d=$('setup'),r=await(await fetch('/api/chats'
  const top=el('div',{className:'top'});
  top.append(btn('back','Back',()=>d.close()),btn('check','Select all',()=>{r.chats.forEach(c=>sel.add(String(c.id)));paint()}),btn('refresh','Refresh',()=>openChats([...sel])),btn('delete','Clear',()=>{sel.clear();sel.add('me');paint()}),
   btn('lock','Log out',async()=>{await post('/api/login',{action:'logout'});all=[];draw();boot()}),save);
- d.className='chooser';d.replaceChildren(top,...rows,el('small',{textContent:'Version 4.2'}));paint();d.open||d.showModal()};
+ d.className='chooser';d.replaceChildren(top,...rows,el('small',{textContent:'Version 4.3'}));paint();d.open||d.showModal()};
 $('cfg').onclick=()=>openChats();
 function back(){if($('sheet').open){$('sheet').close();return true}
  if($('view').open){locked||close();return true}if(picked.size){unpick();return true}return false}
+P.save='M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z';P.horn='M3 10v4h3l8 5V5L6 10zm14-2v8a4 4 0 0 0 0-8z';
+const busy=t=>{const b=$('busy');if(b.matches(':popover-open'))b.hidePopover();if(t){b.lastChild.textContent=t;b.showPopover()}};
+const net=window.fetch.bind(window);window.fetch=async(u,o)=>{const w=/api\/(state|login|chat|files)/.test(u);w&&busy('Please wait…');try{return await net(u,o)}finally{w&&busy()}};
+const cols=()=>+localStorage['cols_'+cat]||3;$('cols').onclick=()=>{localStorage['cols_'+cat]=cols()%4+1;draw()};$('chip').onclick=()=>openChats();
+const bar=()=>$('seek').style.setProperty('--p',100*$('seek').value/($('seek').max||1)+'%');$('seek').addEventListener('input',bar);
+function vlc(f,url){const n=el('div',{className:'vlc'}),k='t'+f.id,s={t:0,d:0,p:false,r:1,m:false,end:false,resumed:false};
+ const icon=()=>{$('play').innerHTML=ic(s.p?'play':'pause');ui(true)};
+ Object.defineProperties(n,{currentTime:{get:()=>s.t,set:v=>{s.t=v;V.seek(v)}},duration:{get:()=>s.d},paused:{get:()=>s.p},playbackRate:{get:()=>s.r,set:v=>{s.r=v;V.rate(v)}},muted:{get:()=>s.m,set:v=>{s.m=v;V.mute(v)}}});
+ n.play=()=>{s.end?V.play(url):V.resume();s.end=false};n.pause=()=>V.pause();
+ n.on=(e,a,b)=>{
+  if(e=='buffer')busy(a<100?'Buffering '+a+'%':'');
+  if(e=='playing'){s.p=false;icon()}if(e=='paused'){s.p=true;icon()}
+  if(e=='time'){s.t=a;$('seek').value=a;bar();$('cur').textContent=time(a);localStorage[k]=a}
+  if(e=='length'){s.d=a;$('seek').max=a;$('dur').textContent=time(a);if(!s.resumed){s.resumed=true;const at=+localStorage[k]||0;if(at<a-5)V.seek(at)}}
+  if(e=='size')A.orient(a>b?'land':'port');
+  if(e=='end'){s.end=s.p=true;localStorage[k]=0;icon();list[pos+1]?.cat=='video'&&show(pos+1)}
+  if(e=='error'){busy();hud('Cannot play this video')}};
+ $('seek').value=0;bar();$('cur').textContent=$('dur').textContent='0:00';busy('Loading video…');V.play(url);return n}
+window.vlcEvent=(e,a,b)=>vid()?.on?.(e,a,b);
+new MutationObserver(()=>{const v=$('stage').querySelector('.vlc');document.body.classList.toggle('playing',!!v);if(!v){V.stop();$('stage').querySelector('img')||busy()}}).observe($('stage'),{childList:true});
+$('fit').onclick=()=>{const v=vid();v.fill=!v.fill;V.fit(v.fill)};
+boot().catch(e=>{$('status').textContent='Could not start: '+e.message+'. Close and reopen the app.'});
 </script>

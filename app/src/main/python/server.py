@@ -144,6 +144,7 @@ class H(BaseHTTPRequestHandler):
         try:
             size = int(self.headers.get("Content-Length", 0))
             if method == "GET" and p == [""]: return self.send(PAGE.encode(), "text/html; charset=utf-8")
+            if "api_id" in cfg and p[0] in ("api", "file", "thumb"): run(connect())  # never use a missing client
             if p == ["api", "state"]: return self.send(run(state()))
             if p == ["api", "login"]: return self.send(run(do_login(json.loads(self.rfile.read(size)))))
             if p == ["api", "chats"]: return self.send(run(chats()))

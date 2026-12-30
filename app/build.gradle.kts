@@ -5,7 +5,7 @@ android {
     namespace = "com.pj.smarttgfile"; compileSdk = 34
     defaultConfig {
         applicationId = "com.pj.smarttgfile"; minSdk = 29; targetSdk = 34
-        versionCode = 6; versionName = "4.2"
+        versionCode = 7; versionName = "4.3"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     signingConfigs { getByName("debug") { storeFile = file("signing.p12"); storeType = "pkcs12"; storePassword = "android"; keyAlias = "k"; keyPassword = "android" } }
