@@ -1,72 +1,121 @@
 <!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Smart Telegram File</title>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js"></script>
 <style>
-:root{--bg:#000;--panel:#17141f;--text:#f4f2fa;--dim:#a49fb5;--accent:#8b5cf6}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px Roboto,system-ui,sans-serif}
-header{position:sticky;top:0;background:var(--bg);padding:12px;display:grid;gap:10px}
-h1{font-size:20px;margin:0}.row{display:flex;gap:8px;overflow-x:auto;align-items:center}
-button,.btn,input{font:inherit;color:inherit;background:var(--panel);border:0;border-radius:20px;padding:8px 14px;text-decoration:none;white-space:nowrap;cursor:pointer}
-button.on,.btn.main{background:var(--accent)}#q{flex:1;min-width:0}
-#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:3px;padding:3px}
-.tile{position:relative;aspect-ratio:1;background:var(--panel);overflow:hidden;cursor:pointer}
-.tile img{width:100%;height:100%;object-fit:cover;position:absolute}
-.tile b{position:absolute;inset:0;display:grid;place-items:center;color:var(--accent);font-size:20px}
-.tile span{position:absolute;bottom:0;left:0;right:0;padding:4px 6px;background:#000b;font-size:12px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-dialog{width:100%;height:100%;max-width:100%;max-height:100%;margin:0;border:0;padding:0;background:#000;color:var(--text)}
-dialog[open]{display:flex;flex-direction:column}
-#stage{flex:1;min-height:0;display:grid;place-items:center;touch-action:pan-y}
-#stage>*{max-width:100%;max-height:100%}#stage video,#stage iframe{width:100%;height:100%;border:0;background:#000}
-#stage iframe{background:#fff}#name{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-dialog .row{padding:8px;flex-shrink:0}
+:root{--bg:#0c0a12;--card:#191524;--text:#f5f3fa;--dim:#9c96ad;--accent:#8b5cf6}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px Roboto,sans-serif}
+button,input,select{font:inherit;color:inherit;background:var(--card);border:0;border-radius:12px;padding:10px 14px}
+svg{width:24px;height:24px;fill:currentColor;vertical-align:middle;flex:none}
+.i{background:none;padding:8px}.on{background:var(--accent)}[hidden]{display:none!important}
+.row{display:flex;gap:8px;align-items:center}.grow{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+header{position:sticky;top:0;z-index:2;background:var(--bg);padding:10px 12px;display:grid;gap:10px;border-bottom:1px solid var(--card)}
+.logo{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:linear-gradient(135deg,#a78bfa,#4c1d95)}
+h1{font-size:21px;margin:0}#tabs{overflow-x:auto}#tabs button{display:flex;gap:6px;white-space:nowrap}#tabs svg{width:19px;height:19px}
+select{flex:1;min-width:0}#status{color:var(--dim);font-size:13px}
+#grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;padding:8px}h2{grid-column:1/-1;font-size:14px;margin:10px 4px 2px}
+.tile{position:relative;aspect-ratio:1;background:var(--card);border-radius:12px;overflow:hidden;display:grid;place-items:center;color:var(--accent)}
+.tile>svg{width:38px;height:38px}.tile img{position:absolute;width:100%;height:100%;object-fit:cover}
+.tile span{position:absolute;inset:auto 0 0;padding:14px 7px 6px;font-size:11px;color:#fff;background:linear-gradient(#0000,#000d);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+dialog{border:0;padding:0;color:var(--text);background:var(--bg)}
+#view,#setup{width:100%;height:100%;max-width:100%;max-height:100%;margin:0}
+#view{background:#000}#setup[open]{display:flex;flex-direction:column;gap:10px;padding:20px;overflow:auto}#setup>*{flex:none}
+#sheet{width:100%;max-width:100%;margin:auto 0 0;border-radius:20px 20px 0 0;background:var(--card);padding:10px}
+#sheet button{display:flex;gap:14px;width:100%;text-align:left}dialog::backdrop{background:#000a}
+#stage{position:absolute;inset:0;display:grid;place-items:center;touch-action:none;overflow:hidden}
+#stage img,#stage video{width:100%;height:100%;object-fit:contain}#stage iframe{width:100%;height:100%;border:0;background:#fff;padding-top:60px;touch-action:auto}
+.bar{position:absolute;left:0;right:0;z-index:2;padding:10px 12px}#top{top:0;background:linear-gradient(#000c,#0000)}#bot{bottom:0;background:linear-gradient(#0000,#000c)}
+#mid{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);z-index:2;gap:36px}
+#mid button{border-radius:50%;background:#1e1933cc;padding:14px}#play{padding:22px!important}#play svg{width:36px;height:36px}
+#seek{flex:1;accent-color:var(--accent)}#hud{position:absolute;top:22%;left:50%;transform:translateX(-50%);background:#000c;padding:8px 16px;border-radius:20px;z-index:3}
+#unlock{position:absolute;left:16px;top:50%;z-index:3}
+#older{display:block;margin:8px auto 90px}#selbar{position:fixed;inset:auto 0 0;z-index:3;background:var(--card);padding:10px;justify-content:space-around}.tile.sel{outline:3px solid var(--accent);outline-offset:-3px}.tile{user-select:none;-webkit-touch-callout:none}.tile img{pointer-events:none}
 </style>
 <header>
- <div class="row"><h1 style="flex:1">Smart Telegram File</h1><button id="cfg">Settings</button><button id="ref">Refresh</button><label class="btn main">Upload<input id="up" type="file" multiple hidden></label></div>
- <div class="row"><input id="q" placeholder="Search files"></div>
- <div class="row" id="tabs"></div><div id="status" role="status"></div>
+ <div class="row"><div class="logo" data-i="logo"></div><h1 class="grow">Telegram</h1>
+  <button class="i" id="ref" data-i="refresh" aria-label="Refresh"></button><button class="i" id="cfg" data-i="chats" aria-label="Choose chats"></button>
+  <label class="i on" style="border-radius:12px;padding:8px" data-i="upload" aria-label="Upload"><input id="up" type="file" multiple hidden></label></div>
+ <input id="q" placeholder="Search files">
+ <div class="row" id="tabs"></div>
+ <div class="row"><select id="group"><option value="">No grouping</option><option value="month">Group by month</option><option value="cat">Group by type</option><option value="chat">Group by chat</option></select>
+  <select id="sort"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="name">Name A–Z</option><option value="size">Largest first</option></select></div>
+ <div id="status" role="status"></div>
 </header>
 <main id="grid"></main>
-<dialog id="setup" style="padding:24px;gap:12px;overflow:auto"></dialog>
+<button id="older">Load older files</button>
+<div class="row" id="selbar" hidden></div>
+<dialog id="setup"></dialog>
 <dialog id="view">
- <div class="row"><button id="back">Back</button><span id="name"></span><button id="speed">1x</button></div>
- <div id="stage"></div>
- <div class="row"><button id="prev">Previous</button><button id="next">Next</button><a class="btn main" id="dl">Download</a><button id="del">Delete</button></div>
+ <div id="stage"></div><div id="hud" hidden></div>
+ <div class="bar row ui" id="top"><button class="i" id="bk" data-i="back"></button><span class="grow" id="name"></span><button class="i vid" id="speed">1x</button><button class="i vid" id="lock" data-i="lock"></button><button class="i" id="more" data-i="more"></button></div>
+ <div class="row ui vid" id="mid"><button id="prev" data-i="prev"></button><button id="play" data-i="pause"></button><button id="next" data-i="next"></button></div>
+ <div class="bar ui vid" id="bot"><div class="row"><span id="cur">0:00</span><input type="range" id="seek" value="0" step="0.1"><span id="dur">0:00</span></div>
+  <div class="row"><button class="i" id="mute" data-i="sound"></button><span class="grow"></span><button class="i" id="fit" data-i="fit"></button><button class="i" id="pip" data-i="pip"></button><button class="i" id="rot" data-i="rotate"></button></div></div>
+ <button id="unlock" data-i="lock" hidden></button>
 </dialog>
+<dialog id="sheet"></dialog>
 <script>
-const $=id=>document.getElementById(id), H={'X-App':'1'};
-let all=[],list=[],cat='all',pos=0;
+const $=id=>document.getElementById(id),el=(t,p)=>Object.assign(document.createElement(t),p);
+const P={logo:'M6 19a5 5 0 0 1-.5-10A7 7 0 0 1 19 10a4.5 4.5 0 0 1-.5 9z',back:'M20 11H8l5.5-5.5L12 4l-8 8 8 8 1.5-1.5L8 13h12z',more:'M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',play:'M8 5v14l11-7z',pause:'M6 19h4V5H6zm8-14v14h4V5z',prev:'M6 6h2v12H6zm3.500 6 8.500 6V6z',next:'M6 18l8.500-6L6 6zM16 6v12h2V6z',lock:'M18 8h-1V6A5 5 0 0 0 7 6v2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2zM9 6a3 3 0 0 1 6 0v2H9z',sound:'M3 9v6h4l5 5V4L7 9zm13.500 3A4.500 4.500 0 0 0 14 8v8a4.500 4.500 0 0 0 2.500-4z',mute:'M3 9v6h4l5 5V4L7 9zm12 0 6 6-1.400 1.400-6-6zm4.600-1.400L21 9l-6 6-1.400-1.400z',fit:'M3 5h18v14H3zm2 2v10h14V7z',pip:'M19 11h-8v6h8zm4 8V5a2 2 0 0 0-2-2H3a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2zm-2 0H3V5h18z',rotate:'M7 14H5v5h5v-2H7zm-2-4h2V7h3V5H5zm12 7h-3v2h5v-5h-2zM14 5v2h3v3h2V5z',refresh:'M17.650 6.350A8 8 0 1 0 19.700 14h-2.100A6 6 0 1 1 12 6c1.700 0 3.100.7 4.200 1.800L13 11h7V4z',chats:'M20 2H4a2 2 0 0 0-2 2v18l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2z',upload:'M9 16h6v-6h4l-7-7-7 7h4zm-4 2h14v2H5z',download:'M19 9h-4V3H9v6H5l7 7zM5 18v2h14v-2z',delete:'M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6zM19 4h-3.500l-1-1h-5l-1 1H5v2h14z',info:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-6h2zm0-8h-2V7h2z',all:'M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z',photo:'M21 19V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2zM8.500 13.500l2.500 3 3.500-4.500 4.500 6H5z',video:'M17 10.500V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.500l4 4v-11z',app:'M17 1H7a2 2 0 0 0-2 2v18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V3a2 2 0 0 0-2-2zm0 18H7V5h10z',document:'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zm-1 7V3.500L18.500 9z',other:'M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8z',check:'M9 16.200 4.800 12l-1.400 1.400L9 19 21 7l-1.400-1.400z'};
+const ic=n=>`<svg viewBox="0 0 24 24"><path d="${P[n]}"/></svg>`,icon=(e,n)=>e.insertAdjacentHTML('afterbegin',ic(n));
+document.querySelectorAll('[data-i]').forEach(e=>icon(e,e.dataset.i));
+const btn=(n,text,fn,cls='')=>{const b=el('button',{textContent:text,onclick:fn,className:cls});if(n)icon(b,n);return b};
+const A=window.App||{orient(){},immersive(){},volume(){},brightness(){},pip(){},download(){},awake(){}};
+let all=[],list=[],chosen=[],cat='all',pos=0,locked=false,hide,hudT;
 const cats={all:'All',photo:'Photos',video:'Videos',app:'Apps',document:'Documents',other:'Other'};
 const size=n=>n>1e9?(n/1e9).toFixed(2)+' GB':n>1e6?(n/1e6).toFixed(1)+' MB':Math.ceil(n/1e3)+' KB';
-function el(tag,props){return Object.assign(document.createElement(tag),props)}
+const time=t=>{t=Math.floor(t||0);const h=Math.floor(t/3600);return(h?h+':':'')+String(Math.floor(t/60)%60).padStart(h?2:1,'0')+':'+String(t%60).padStart(2,'0')};
 async function load(r){$('status').textContent='Loading files…';
  const res=await fetch('/api/files?refresh='+!!r);
- if(!res.ok){$('status').textContent='Could not load files. Check the server log.';return}
+ if(!res.ok){$('status').textContent='Could not load files. Tap Refresh.';return}
  all=await res.json();draw()}
 function draw(){
- $('tabs').replaceChildren(...Object.entries(cats).map(([k,v])=>el('button',{textContent:v,className:k==cat?'on':'',onclick:()=>{cat=k;draw()}})));
- const q=$('q').value.toLowerCase();
- list=all.filter(f=>(cat=='all'||f.cat==cat)&&f.name.toLowerCase().includes(q));
- $('status').textContent=list.length?list.length+' files':'No files here. Tap Upload to add some.';
- $('grid').replaceChildren(...list.map((f,i)=>{
-  const t=el('div',{className:'tile',tabIndex:0,onclick:()=>show(i),onkeydown:e=>e.key=='Enter'&&show(i)});
-  t.append(el('b',{textContent:f.ext.slice(0,5)}));
-  if(f.cat=='photo'||f.cat=='video')t.append(el('img',{src:'/thumb/'+f.id,loading:'lazy',alt:'',onerror:e=>e.target.remove()}));
-  t.append(el('span',{textContent:f.name+', '+size(f.size)}));return t}))}
+ $('tabs').replaceChildren(...Object.entries(cats).map(([k,v])=>btn(k,v,()=>{cat=k;draw()},k==cat?'on':'')));
+ const q=$('q').value.toLowerCase(),g=$('group').value;
+ const by={new:(a,b)=>b.date-a.date,old:(a,b)=>a.date-b.date,name:(a,b)=>a.name.localeCompare(b.name),size:(a,b)=>b.size-a.size}[$('sort').value];
+ const key=f=>!g?'':g=='month'?new Date(f.date*1000).toLocaleDateString('en',{month:'long',year:'numeric'}):g=='cat'?cats[f.cat]:f.chat;
+ const groups=new Map();
+ all.filter(f=>(cat=='all'||f.cat==cat)&&f.name.toLowerCase().includes(q)).sort(by).forEach(f=>{const k=key(f);groups.has(k)||groups.set(k,[]);groups.get(k).push(f)});
+ list=[...groups.values()].flat();
+ $('status').textContent=list.length?list.length+(list.length==1?' file':' files'):'No files here. Upload some or choose more chats.';
+ const nodes=[];let i=0;
+ for(const[k,items]of groups){if(k)nodes.push(el('h2',{textContent:k+' ('+items.length+')'}));
+  for(const f of items){const n=i++,t=el('div',{className:'tile'+(picked.has(f.id)?' sel':''),tabIndex:0,onclick:()=>picked.size?pick(f,t):show(n),oncontextmenu:e=>{e.preventDefault();pick(f,t)}});icon(t,f.cat);
+   if(f.cat=='photo'||f.cat=='video')t.append(el('img',{src:'/thumb/'+f.id,loading:'lazy',alt:'',onerror:e=>e.target.remove()}));
+   t.append(el('span',{textContent:f.name+', '+size(f.size)}));nodes.push(t)}}
+ $('grid').replaceChildren(...nodes)}
+const picked=new Set();
+const path=f=>'/file/'+f.id+'?dl=1&n='+encodeURIComponent(f.name);
+function note(t){$('status').textContent=t;if($('view').open)hud(t)}
+function pick(f,t){picked.has(f.id)?picked.delete(f.id):picked.add(f.id);t.classList.toggle('sel');selbar()}
+function unpick(){picked.clear();selbar();draw()}
+function selbar(){const b=$('selbar');b.hidden=!picked.size;if(!picked.size)return;
+ const chosenFiles=()=>all.filter(f=>picked.has(f.id));
+ b.replaceChildren(el('span',{textContent:picked.size+' selected'}),btn('check','All',()=>{list.forEach(f=>picked.add(f.id));selbar();draw()}),
+  btn('download','',()=>{chosenFiles().forEach(f=>A.download(path(f),false));unpick()}),
+  btn('delete','',()=>sheet(el('p',{textContent:'Delete '+picked.size+' files from Telegram?'}),btn('delete','Yes, delete',async()=>{$('sheet').close();let bad=0;
+   for(const f of chosenFiles()){const r=await fetch('/api/files/'+f.id,{method:'DELETE'});r.ok?all=all.filter(a=>a.id!=f.id):bad++}
+   unpick();if(bad)note(bad+' could not be deleted')},'on'))),
+  btn('back','',unpick))}
+const vid=()=>$('stage').querySelector('video');
+function hud(t){$('hud').textContent=t;$('hud').hidden=false;clearTimeout(hudT);hudT=setTimeout(()=>$('hud').hidden=true,800)}
+function ui(on){const v=list[pos]?.cat=='video';document.querySelectorAll('.ui').forEach(e=>e.hidden=!on||locked||(!v&&e.classList.contains('vid')));
+ $('speed').hidden=$('lock').hidden=!on||locked||!v;$('unlock').hidden=!on||!locked;clearTimeout(hide);
+ if(on&&v)hide=setTimeout(()=>vid()&&!vid().paused&&ui(false),3000)}
 async function show(i){
  pos=(i+list.length)%list.length;const f=list[pos],url='/file/'+f.id,s=$('stage');
- $('name').textContent=f.name;$('dl').href=url+'?dl=1&n='+encodeURIComponent(f.name);
- $('speed').hidden=f.cat!='video';$('speed').textContent='1x';
+ $('name').textContent=f.name;$('speed').textContent='1x';locked=false;
  let node;
  if(f.cat=='photo')node=el('img',{src:url,alt:f.name});
- else if(f.cat=='video'){node=el('video',{src:url,controls:true,autoplay:true,playsInline:true});
-  const key='t'+f.id;node.onloadedmetadata=()=>node.currentTime=+localStorage[key]||0;
-  node.ontimeupdate=()=>localStorage[key]=node.ended?0:node.currentTime;
-  node.ondblclick=e=>node.currentTime+=e.offsetX<node.clientWidth/2?-10:10}
+ else if(f.cat=='video'){node=el('video',{src:url,autoplay:true,playsInline:true});const k='t'+f.id;
+  node.onloadedmetadata=()=>{node.currentTime=+localStorage[k]||0;$('seek').max=node.duration;$('dur').textContent=time(node.duration);A.orient(node.videoWidth>node.videoHeight?'land':'port')};
+  node.ontimeupdate=()=>{$('seek').value=node.currentTime;$('cur').textContent=time(node.currentTime);localStorage[k]=node.ended?0:node.currentTime};
+  node.onplay=node.onpause=()=>{$('play').innerHTML=ic(node.paused?'play':'pause');ui(true)};
+  node.onended=()=>list[pos+1]?.cat=='video'&&show(pos+1);
+  node.onerror=()=>hud('This format cannot play here. Download it.')}
  else if(f.mime.startsWith('audio/'))node=el('audio',{src:url,controls:true,autoplay:true});
- else if(f.ext=='pdf')node=el('p',{textContent:'Download this PDF to open it.'});
- else node=el('p',{textContent:f.name+' ('+size(f.size)+'). Download it to open.'});
- s.replaceChildren(node);if(!$('view').open)$('view').showModal();
+ else{A.orient('');node=el('p',{textContent:f.ext=='pdf'?'Tap the menu, then Open with another app.':f.name+' ('+size(f.size)+')'})}
+ if(f.cat!='video')A.orient('');
+ s.replaceChildren(node);if(!$('view').open){$('view').showModal();A.immersive(true)}ui(true);
  if(['docx','xlsx','xls','csv','txt'].includes(f.ext)&&f.size<1e7){
   node.textContent='Opening preview…';
   const buf=await(await fetch(url)).arrayBuffer();let html;
@@ -75,34 +124,66 @@ async function show(i){
   else{const wb=XLSX.read(buf);html=wb.SheetNames.map(n=>XLSX.utils.sheet_to_html(wb.Sheets[n])).join('')}
   if(list[pos]!==f)return;
   if(f.ext=='txt'){const p=el('pre',{textContent:new TextDecoder().decode(buf)});html=p.outerHTML}
-  s.replaceChildren(el('iframe',{sandbox:'',srcdoc:'<style>td{border:1px solid #ccc;padding:4px}table{border-collapse:collapse}</style>'+html}))}}
-function close(){$('stage').replaceChildren();$('view').close()}
-$('back').onclick=close;$('view').oncancel=()=>$('stage').replaceChildren();
+  s.replaceChildren(el('iframe',{sandbox:'',srcdoc:'<style>td{border:1px solid #ccc;padding:4px}table{border-collapse:collapse}</style>'+html}))}
+}
+function close(){$('stage').replaceChildren();$('view').close();A.orient('');A.immersive(false)}
+function sheet(...items){$('sheet').replaceChildren(...items);$('sheet').showModal()}
+$('sheet').onclick=e=>{if(e.target==$('sheet'))$('sheet').close()};
+$('more').onclick=()=>{const f=list[pos],shut=()=>$('sheet').close();
+ sheet(btn('download','Download',()=>{shut();A.download(path(f),false)}),
+  btn('upload','Open with another app',()=>{shut();A.download(path(f),true)}),
+  btn('info','File info',()=>sheet(...[f.name,size(f.size),f.chat,new Date(f.date*1000).toLocaleString()].map(t=>el('p',{textContent:t})))),
+  btn('delete','Delete',()=>sheet(el('p',{textContent:'Delete '+f.name+' from Telegram?'}),btn('delete','Yes, delete',async()=>{shut();
+   const r=await fetch('/api/files/'+f.id,{method:'DELETE'});if(r.ok){all=all.filter(a=>a.id!=f.id);close();draw()}else hud('Could not delete')},'on'),btn('back','Cancel',shut))))};
+$('bk').onclick=close;$('view').oncancel=e=>{e.preventDefault();locked||close()};
 $('prev').onclick=()=>show(pos-1);$('next').onclick=()=>show(pos+1);
-document.onkeydown=e=>{if($('view').open){if(e.key=='ArrowRight')show(pos+1);if(e.key=='ArrowLeft')show(pos-1)}};
-let x0=null;
-$('stage').ontouchstart=e=>x0=e.touches.length==1&&e.target.tagName=='IMG'?e.touches[0].clientX:null;
-$('stage').ontouchend=e=>{if(x0===null)return;const d=e.changedTouches[0].clientX-x0;if(Math.abs(d)>50)show(pos+(d<0?1:-1))};
-$('speed').onclick=()=>{const v=$('stage').querySelector('video'),r=[1,1.25,1.5,2,.5];v.playbackRate=r[(r.indexOf(v.playbackRate)+1)%5];$('speed').textContent=v.playbackRate+'x'};
-$('del').onclick=async()=>{const b=$('del'),f=list[pos];
- if(b.textContent=='Delete'){b.textContent='Tap again to delete';setTimeout(()=>b.textContent='Delete',3000);return}
- const r=await fetch('/api/files/'+f.id,{method:'DELETE',headers:H});
- if(r.ok){all=all.filter(a=>a.id!=f.id);close();draw()}};
-$('up').onchange=async e=>{let failed=[];
- for(const f of e.target.files){await new Promise(done=>{
-  const x=new XMLHttpRequest(),d=f;
-  x.open('POST','/api/upload');x.setRequestHeader('X-Name',encodeURIComponent(f.name));
-  x.upload.onprogress=p=>{const n=Math.round(p.loaded/p.total*100);$('status').textContent=n<100?f.name+': '+n+'%':f.name+': sending to Telegram…'};
-  x.onload=()=>{x.status==200?all.unshift(JSON.parse(x.response)):failed.push(f.name);done()};
-  x.onerror=()=>{failed.push(f.name);done()};x.send(d)})}
- e.target.value='';draw();if(failed.length)$('status').textContent='Upload failed: '+failed.join(', ')};
-$('q').oninput=draw;$('ref').onclick=()=>load(true);boot();
+$('play').onclick=()=>{const v=vid();v.paused?v.play():v.pause()};
+$('seek').oninput=()=>{vid().currentTime=+$('seek').value;ui(true)};
+$('speed').onclick=()=>{const v=vid(),r=[1,1.25,1.5,2,.5];v.playbackRate=r[(r.indexOf(v.playbackRate)+1)%5];$('speed').textContent=v.playbackRate+'x'};
+$('mute').onclick=()=>{const v=vid();v.muted=!v.muted;$('mute').innerHTML=ic(v.muted?'mute':'sound')};
+$('fit').onclick=()=>{const v=vid();v.style.objectFit=v.style.objectFit=='cover'?'contain':'cover'};
+$('pip').onclick=()=>{ui(false);A.pip()};
+$('rot').onclick=()=>A.orient(innerWidth>innerHeight?'port':'land');
+$('lock').onclick=()=>{locked=true;ui(true)};$('unlock').onclick=()=>{locked=false;ui(true)};
+let t0=null,tap=0,tapT,z=1,px=0,py=0,gap=0;const st=$('stage'),pts=new Map();
+const img=()=>st.querySelector('img'),zoom=()=>{if(z<=1){z=1;px=py=0}const i=img();if(i)i.style.transform=`translate(${px}px,${py}px) scale(${z})`};
+const spread=()=>{const[a,b]=[...pts.values()];return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)};
+new MutationObserver(()=>{z=1;px=py=0;pts.clear()}).observe(st,{childList:true});
+st.onpointerdown=e=>{pts.set(e.pointerId,e);st.setPointerCapture(e.pointerId);
+ if(pts.size==2){gap=spread();t0=null;return}
+ const v=vid();t0={x:e.clientX,y:e.clientY,lx:e.clientX,ly:e.clientY,at:v?v.currentTime:0,mode:''}};
+st.onpointermove=e=>{if(!pts.has(e.pointerId)||locked)return;pts.set(e.pointerId,e);
+ if(pts.size==2){if(img()){const g=spread();z=Math.min(5,z*g/gap);gap=g;zoom()}return}
+ if(!t0)return;const dx=e.clientX-t0.x,dy=e.clientY-t0.y,v=vid();
+ if(!t0.mode&&Math.hypot(dx,dy)>15)t0.mode=Math.abs(dx)>Math.abs(dy)?'h':'v';
+ if(z>1){px+=e.clientX-t0.lx;py+=e.clientY-t0.ly;zoom()}
+ else if(v&&t0.mode=='h'){v.currentTime=Math.max(0,Math.min(v.duration||0,t0.at+Math.trunc(dx/40)*3));hud(time(v.currentTime))}
+ else if(v&&t0.mode=='v'){const d=(t0.ly-e.clientY)/innerHeight*1.3;t0.x<innerWidth/2?A.brightness(d):A.volume(d)}
+ t0.lx=e.clientX;t0.ly=e.clientY};
+st.onpointerup=e=>{pts.delete(e.pointerId);if(!t0)return;const dx=e.clientX-t0.x,m=t0.mode;t0=null;
+ if(m){if(m=='h'&&!vid()&&!locked&&z==1&&Math.abs(dx)>50)show(pos+(dx<0?1:-1));return}
+ const toggle=()=>ui($(locked?'unlock':'top').hidden);
+ if(!locked&&Date.now()-tap<280){clearTimeout(tapT);tap=0;const v=vid();
+  if(v){const s=e.clientX<innerWidth/2?-10:10;v.currentTime+=s;hud((s>0?'+':'')+s+' s')}else{z=z>1?1:2.5;zoom()}}
+ else{tap=Date.now();tapT=setTimeout(toggle,280)}};
+st.onpointercancel=e=>{pts.delete(e.pointerId);t0=null};
+function send(files,c){(async()=>{const failed=[];A.awake(true);
+ for(const f of files)await new Promise(done=>{const x=new XMLHttpRequest();x.open('POST','/api/upload');
+  x.setRequestHeader('X-Name',encodeURIComponent(f.name));x.setRequestHeader('X-Chat',c.id);
+  x.upload.onprogress=p=>{const n=Math.round(p.loaded/p.total*100);$('status').textContent=n<100?f.name+': '+n+'%':f.name+': sending to '+c.name+'…'};
+  x.onload=()=>{x.status==200?all.push(JSON.parse(x.response)):failed.push(f.name);done()};x.onerror=()=>{failed.push(f.name);done()};x.send(f)});
+ A.awake(false);draw();if(failed.length)$('status').textContent='Upload failed: '+failed.join(', ')})()}
+$('up').onchange=e=>{const files=[...e.target.files];e.target.value='';if(!files.length)return;
+ if(chosen.length==1)return send(files,chosen[0]);
+ sheet(el('p',{textContent:'Upload to'}),...chosen.map(c=>btn('chats',c.name,()=>{$('sheet').close();send(files,c)})))};
+$('q').oninput=$('group').onchange=$('sort').onchange=draw;$('ref').onclick=()=>load(true);
+$('older').onclick=async()=>{note('Loading older files…');const r=await fetch('/api/files?refresh=true&more=true');r.ok?(all=await r.json(),draw()):note('Could not load older files')};
 const post=(u,b)=>fetch(u,{method:'POST',body:JSON.stringify(b)}).then(r=>r.json());
 const forms={keys:['Get API keys at my.telegram.org','API ID','API hash'],phone:['Sign in','Phone with country code'],code:['Enter the code Telegram sent you','Login code'],password:['Two-step verification','Password']};
 async function boot(){const s=await(await fetch('/api/state')).json();
- if(s.error)return setup('keys',s.error);
+ if(s.error){const d=$('setup');d.replaceChildren(el('h1',{textContent:'Cannot reach Telegram'}),el('p',{textContent:s.error}),btn('refresh','Try again',()=>boot(),'on'),btn('lock','Change API keys',()=>setup('keys')));d.open||d.showModal();return}
  if(s.step!='ready')return setup(s.step);
- $('setup').close();load()}
+ chosen=s.chosen;$('setup').close();load()}
 function setup(step,err){const d=$('setup'),[title,...labels]=forms[step];
  const inputs=labels.map(l=>el('input',{placeholder:l,type:step=='password'?'password':'text'}));
  const b=el('button',{textContent:'Continue',className:'on',onclick:async()=>{b.disabled=true;
@@ -111,11 +192,20 @@ function setup(step,err){const d=$('setup'),[title,...labels]=forms[step];
  const back=el('button',{textContent:'Change API keys',onclick:()=>setup('keys')});
  d.replaceChildren(el('h1',{textContent:title}),...inputs,el('p',{textContent:err||''}),b,...(step=='keys'?[]:[back]));
  if(!d.open)d.showModal()}
-$('cfg').onclick=async()=>{const d=$('setup'),chats=await(await fetch('/api/chats')).json();
- d.replaceChildren(el('h1',{textContent:'Where to store files'}),
-  el('button',{textContent:'Close',onclick:()=>d.close()}),
-  ...chats.map(c=>el('button',{textContent:c.name,onclick:async()=>{await post('/api/chat',c);d.close();all=[];draw();load(true)}})),
-  el('button',{textContent:'Log out',className:'on',onclick:async()=>{await post('/api/login',{action:'logout'});all=[];draw();boot()}}));
- d.showModal()};
-function back(){if($('view').open){close();return true}return false}
+$('cfg').onclick=async()=>{const d=$('setup');$('status').textContent='Loading chats…';
+ const r=await(await fetch('/api/chats')).json();draw();const sel=new Set(r.chosen);
+ const save=btn('check','',async()=>{chosen=r.chats.filter(c=>sel.has(String(c.id)));await post('/api/chat',chosen);d.close();all=[];draw();load(true)},'on');
+ const paint=()=>{save.lastChild.textContent=' Show '+sel.size+' selected';save.disabled=!sel.size;
+  rows.forEach((b,i)=>{const on=sel.has(String(r.chats[i].id));b.style.outline=on?'2px solid var(--accent)':'';b.lastChild.hidden=!on})};
+ const rows=r.chats.map(c=>{const b=btn({me:'logo',group:'chats',channel:'upload'}[c.type],'',()=>{const k=String(c.id);sel.has(k)?sel.delete(k):sel.add(k);paint()},'row');
+  b.append(el('span',{className:'grow',textContent:c.name,style:'text-align:left'}),el('span',{innerHTML:ic('check')}));return b});
+ save.append(el('span'));
+ d.replaceChildren(el('h1',{textContent:'Choose chats'}),
+  el('div',{className:'row'}),...rows,save,
+  btn('back','Cancel',()=>d.close()),el('small',{textContent:'Version 3.0'}),btn('lock','Log out',async()=>{await post('/api/login',{action:'logout'});all=[];draw();boot()}));
+ d.children[1].append(btn('check','Select all',()=>{r.chats.forEach(c=>sel.add(String(c.id)));paint()}),btn('delete','Clear',()=>{sel.clear();paint()}));
+ paint();d.open||d.showModal()};
+function back(){if($('sheet').open){$('sheet').close();return true}
+ if($('view').open){locked||close();return true}if(picked.size){unpick();return true}return false}
+boot();
 </script>

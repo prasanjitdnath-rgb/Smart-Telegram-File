@@ -25,6 +25,7 @@ def run(c): return asyncio.run_coroutine_threadsafe(c, loop).result()
 tg = index = None
 cfg, login = {}, {}
 BLOCK = 512 * 1024
+LIMIT = 1000
 
 def save():
     with open(os.path.join(DIR, "config.json"), "w") as f: json.dump(cfg, f)
@@ -38,7 +39,7 @@ async def state():
     if "api_id" not in cfg: return {"step": "keys"}
     await connect()
     if await tg.is_user_authorized():
-        return {"step": "ready", "chat_name": cfg.get("chat_name", "Saved Messages")}
+        return {"step": "ready", "chosen": chosen()}
     return {"step": login.get("step", "phone")}
 
 async def do_login(d):
@@ -54,18 +55,26 @@ async def do_login(d):
         except errors.SessionPasswordNeededError: login["step"] = "password"
     elif a == "password": await tg.sign_in(password=d["a"])
     elif a == "logout":
-        await tg.log_out(); tg = None; login.clear(); cfg.pop("chat", None); cfg.pop("chat_name", None); save()
+        await tg.log_out(); tg = None; clear(); login.clear(); cfg.pop("chats", None); save()
     return await state()
 
-def chat(): return cfg.get("chat", "me")
+def clear():
+    global index
+    index = None
+    for n in os.listdir(CACHE):
+        if n.startswith("t_"): os.remove(os.path.join(CACHE, n))
+
+def chosen(): return cfg.get("chats") or [{"id": "me", "name": "Saved Messages"}]
+def cid(c): return c if c == "me" else int(c)
 
 async def chats():
-    r = [{"id": "me", "name": "Saved Messages"}]
+    r = [{"id": "me", "name": "Saved Messages", "type": "me"}]
     async for d in tg.iter_dialogs():
-        if d.is_group or d.is_channel: r.append({"id": d.id, "name": d.name})
-    return r
+        if d.is_group or d.is_channel:
+            r.append({"id": d.id, "name": d.name, "type": "group" if d.is_group else "channel"})
+    return {"chats": r, "chosen": [str(c["id"]) for c in chosen()]}
 
-def info(m):
+def info(m, c):
     f = m.file; mime = f.mime_type or "application/octet-stream"
     name = f.name or f"file_{m.id}{f.ext or ''}"; ext = name.rsplit(".", 1)[-1].lower()
     if mime.startswith("image/"): cat = "photo"
@@ -73,14 +82,22 @@ def info(m):
     elif ext in ("apk", "xapk", "apks", "exe", "msi"): cat = "app"
     elif ext in ("pdf", "doc", "docx", "xls", "xlsx", "csv", "ppt", "pptx", "txt"): cat = "document"
     else: cat = "other"
-    return {"id": m.id, "name": name, "ext": ext, "cat": cat, "mime": mime, "size": f.size or 0}
+    return {"id": f"{c['id']}_{m.id}", "chat": c["name"], "name": name, "ext": ext, "cat": cat,
+            "mime": mime, "size": f.size or 0, "date": int(m.date.timestamp())}
 
-async def files(refresh):
-    global index
+async def files(refresh, more=False):
+    global index, LIMIT
+    if more: LIMIT += 1000
     if index is None or refresh:
         await tg.get_dialogs()
-        index = {m.id: info(m) async for m in tg.iter_messages(chat()) if m.file}
-    return sorted(index.values(), key=lambda x: -x["id"])
+        found = {}
+        for c in chosen():
+            try:
+                async for m in tg.iter_messages(cid(c["id"]), limit=LIMIT):
+                    if m.file: x = info(m, c); found[x["id"]] = x
+            except Exception: pass  # skip chats that cannot be read
+        index = found
+    return list(index.values())
 
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -100,10 +117,11 @@ class H(BaseHTTPRequestHandler):
             if p == ["api", "login"]: return self.send(run(do_login(json.loads(self.rfile.read(size)))))
             if p == ["api", "chats"]: return self.send(run(chats()))
             if p == ["api", "chat"]:
-                d = json.loads(self.rfile.read(size)); cfg.update(chat=d["id"], chat_name=d["name"]); save()
+                cfg["chats"] = json.loads(self.rfile.read(size)); save()
                 index = None; return self.send({})
-            if p == ["api", "files"] and method == "GET": return self.send(run(files("true" in u.query)))
+            if p == ["api", "files"] and method == "GET": return self.send(run(files("refresh=true" in u.query, "more=true" in u.query)))
             if p == ["api", "upload"]:
+                c = next(c for c in chosen() if str(c["id"]) == self.headers["X-Chat"])
                 name = os.path.basename(unquote(self.headers["X-Name"])) or "file"
                 with tempfile.TemporaryDirectory(dir=CACHE) as d:
                     path = os.path.join(d, name)
@@ -112,22 +130,27 @@ class H(BaseHTTPRequestHandler):
                             b = self.rfile.read(min(size, BLOCK))
                             if not b: raise IOError("Upload interrupted")
                             out.write(b); size -= len(b)
-                    m = run(tg.send_file(chat(), path, force_document=True))
-                if index is not None: index[m.id] = info(m)
-                return self.send(info(m))
-            i = int(p[-1]); m = run(tg.get_messages(chat(), ids=i))
+                    m = run(tg.send_file(cid(c["id"]), path, force_document=True))
+                if index is not None: index[f"{c['id']}_{m.id}"] = info(m, c)
+                return self.send(info(m, c))
+            key = unquote(p[-1]); cache = os.path.join(CACHE, "t_" + os.path.basename(key))
+            if p[0] == "thumb" and os.path.exists(cache):
+                with open(cache, "rb") as f: return self.send(f.read(), "image/jpeg")
+            c, i = key.rsplit("_", 1); i = int(i); m = run(tg.get_messages(cid(c), ids=i))
             if not m or not m.file: return self.send({}, code=404)
             if method == "DELETE":
-                run(tg.delete_messages(chat(), i)); index = None; return self.send({})
+                run(tg.delete_messages(cid(c), i)); index = None; return self.send({})
             if p[0] == "thumb":
                 t = run(tg.download_media(m, bytes, thumb=1 if m.photo else -1))
+                if t:
+                    with open(cache, "wb") as f: f.write(t)
                 return self.send(t or b"", "image/jpeg", 200 if t else 404)
             self.stream(m, u.query)
         except (BrokenPipeError, ConnectionResetError): pass
         except Exception as e: self.send({"error": str(e)}, code=400)
 
     def stream(self, m, query):
-        x = info(m); size = x["size"]; start, end = 0, size - 1
+        f = m.file; x = {"size": f.size, "mime": f.mime_type or "application/octet-stream", "name": f.name or f"file_{m.id}{f.ext or ''}"}; size = x["size"]; start, end = 0, size - 1
         rng = self.headers.get("Range")
         if rng:
             a, b = rng.split("=")[1].split(",")[0].split("-")

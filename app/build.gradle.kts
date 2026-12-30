@@ -5,9 +5,12 @@ android {
     namespace = "com.pj.smarttgfile"; compileSdk = 34
     defaultConfig {
         applicationId = "com.pj.smarttgfile"; minSdk = 29; targetSdk = 34
-        versionCode = 1; versionName = "1.0"
+        versionCode = 3; versionName = "3.0"
         ndk { abiFilters += listOf("arm64-v8a") }
     }
+    signingConfigs { getByName("debug") { storeFile = file("signing.p12"); storeType = "pkcs12"; storePassword = "android"; keyAlias = "k"; keyPassword = "android" } }
+    buildTypes { release { isMinifyEnabled = false; signingConfig = signingConfigs.getByName("debug") } }
+    lint { checkReleaseBuilds = false }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
 }
