@@ -27,8 +27,11 @@ cfg, login = {}, {}
 BLOCK = 512 * 1024
 LIMIT = 1000
 
-def save():
-    with open(os.path.join(DIR, "config.json"), "w") as f: json.dump(cfg, f)
+def write(path, obj):  # atomic: a killed app cannot leave half a file
+    tmp = f"{path}.{threading.get_ident()}"
+    with open(tmp, "w") as f: json.dump(obj, f)
+    os.replace(tmp, path)
+def save(): write(os.path.join(DIR, "config.json"), cfg)
 
 async def connect():
     global tg
@@ -58,6 +61,7 @@ async def do_login(d):
         await tg.log_out(); tg = None; clear(); login.clear(); cfg.pop("chats", None); save()
     return await state()
 
+rechecked = set()
 msgs = {}  # recent messages, so video seeking does not ask Telegram every time
 def store_path(): return os.path.join(DIR, "index.json")
 def load_store():
@@ -67,8 +71,7 @@ def load_store():
             with open(store_path()) as f: index = json.load(f)
         except (OSError, ValueError): index = {}
     return index
-def keep():
-    with open(store_path(), "w") as f: json.dump(index, f)
+def keep(): write(store_path(), index)
 def put(x, c, mid):
     s = load_store().setdefault(str(c["id"]), {"items": {}, "top": 0, "low": 0})
     s["items"][x["id"]] = x; keep()
@@ -103,24 +106,28 @@ def info(m, c):
             "mime": mime, "size": f.size or 0, "duration": int(f.duration or 0), "date": int(m.date.timestamp())}
 
 async def files(refresh, more=False):
-    store = load_store(); resolved = False; out = []
+    store = load_store(); resolved = False; out = []; error = None
     for c in chosen():
         k = str(c["id"]); s = store.get(k)
-        if s is None or refresh or more:
-            if s is None: args = {"limit": 1000}
+        empty = s is not None and not s["items"] and k not in rechecked
+        if s is None or refresh or more or empty:
+            rechecked.add(k)
+            if s is None or (empty and not more): args = {"limit": 1000}
             elif more: args = {"limit": 1000, "offset_id": s["low"]}
             else: args = {"limit": None, "min_id": s["top"]}  # only new messages
             try:
                 if not resolved: await tg.get_dialogs(); resolved = True
-                new = s or {"items": {}, "top": 0, "low": 0}
+                new = {**s, "items": dict(s["items"])} if s else {"items": {}, "top": 0, "low": 0}
                 async for m in tg.iter_messages(cid(c["id"]), wait_time=1, **args):
                     new["top"] = max(new["top"], m.id); new["low"] = min(new["low"] or m.id, m.id)
                     if m.file: x = info(m, c); new["items"][x["id"]] = x
                 s = store[k] = new
-            except Exception:
+            except Exception as e:
+                error = e
                 if s is None: continue
         out += s["items"].values()
     keep()
+    if error and not out: raise error
     return out
 
 class H(BaseHTTPRequestHandler):
@@ -206,7 +213,7 @@ def start(files_dir, cache_dir, page, token):
     if srv is None:
         try:
             with open(os.path.join(DIR, "config.json")) as f: cfg.update(json.load(f))
-        except OSError: pass
+        except (OSError, ValueError): pass
         threading.Thread(target=loop.run_forever, daemon=True).start()
         try: srv = ThreadingHTTPServer(("127.0.0.1", 8765), H)
         except OSError: srv = ThreadingHTTPServer(("127.0.0.1", 0), H)

@@ -2,7 +2,7 @@
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js">P.save='M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z';P.horn='M3 10v4h3l8 5V5L6 10zm14-2v8a4 4 0 0 0 0-8z';
 const busy=t=>{const b=$('busy');if(b.matches(':popover-open'))b.hidePopover();if(t){b.lastChild.textContent=t;b.showPopover()}};
 const net=window.fetch.bind(window);window.fetch=async(u,o)=>{const w=/api\/(state|login|chat|files)/.test(u);w&&busy('Please wait…');try{return await net(u,o)}finally{w&&busy()}};
-const cols=()=>+localStorage['cols_'+cat]||3;$('cols').onchange=()=>{localStorage['cols_'+cat]=$('cols').value;draw()};
+const cols=()=>+localStorage['cols_'+cat]||3;$('cols').onclick=()=>{localStorage['cols_'+cat]=cols()%4+1;draw()};$('chip').onclick=()=>openChats();
 const bar=()=>$('seek').style.setProperty('--p',100*$('seek').value/($('seek').max||1)+'%');$('seek').addEventListener('input',bar);
 function vlc(f,url){const n=el('div',{className:'vlc'}),k='t'+f.id,s={t:0,d:0,p:false,r:1,m:false,end:false,resumed:false};
  const icon=()=>{$('play').innerHTML=ic(s.p?'play':'pause');ui(true)};
@@ -20,7 +20,7 @@ function vlc(f,url){const n=el('div',{className:'vlc'}),k='t'+f.id,s={t:0,d:0,p:
 window.vlcEvent=(e,a,b)=>vid()?.on?.(e,a,b);
 new MutationObserver(()=>{const v=$('stage').querySelector('.vlc');document.body.classList.toggle('playing',!!v);if(!v){V.stop();$('stage').querySelector('img')||busy()}}).observe($('stage'),{childList:true});
 $('fit').onclick=()=>{const v=vid();v.fill=!v.fill;V.fit(v.fill)};
-boot();
+boot().catch(e=>{$('status').textContent='Could not start: '+e.message+'. Close and reopen the app.'});
 </script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.8.0/mammoth.browser.min.js"></script>
 <style>
@@ -61,12 +61,13 @@ dialog{border:0;padding:0;color:var(--text);background:var(--bg)}
 </style>
 <header>
  <div class="row"><div class="logo" data-i="logo"></div><h1 class="grow">Telegram</h1>
-  <button class="i" id="ref" data-i="refresh" aria-label="Refresh"></button><button class="i" id="cfg" data-i="chats" aria-label="Choose chats"></button>
+  <button class="i" id="ref" data-i="refresh" aria-label="Refresh"></button><button class="i" id="cfg" data-i="gear" aria-label="Chat settings"></button>
   <label class="i on" style="border-radius:12px;padding:8px" data-i="upload" aria-label="Upload"><input id="up" type="file" multiple hidden></label></div>
  <input id="q" placeholder="Search files">
  <div class="row" id="tabs"></div>
  <div class="row"><select id="group"><option value="">No grouping</option><option value="month">Group by month</option><option value="cat">Group by type</option><option value="chat">Group by chat</option></select>
-  <select id="sort"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="name">Name A–Z</option><option value="size">Largest first</option></select><select id="cols" aria-label="Columns"><option value="1">1 col</option><option value="2">2 col</option><option value="3">3 col</option><option value="4">4 col</option></select></div>
+  <select id="sort"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="name">Name A–Z</option><option value="size">Largest first</option></select><button id="cols" aria-label="Change columns" style="flex:none"></button></div>
+ <button id="chip" style="text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></button>
  <div id="status" role="status"></div>
 </header>
 <main id="grid"></main>
@@ -85,7 +86,7 @@ dialog{border:0;padding:0;color:var(--text);background:var(--bg)}
 <div id="busy" popover="manual"><b></b><span></span></div>
 <script>
 const $=id=>document.getElementById(id),el=(t,p)=>Object.assign(document.createElement(t),p);
-const P={logo:'M6 19a5 5 0 0 1-.5-10A7 7 0 0 1 19 10a4.5 4.5 0 0 1-.5 9z',back:'M20 11H8l5.5-5.5L12 4l-8 8 8 8 1.5-1.5L8 13h12z',more:'M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',play:'M8 5v14l11-7z',pause:'M6 19h4V5H6zm8-14v14h4V5z',prev:'M6 6h2v12H6zm3.500 6 8.500 6V6z',next:'M6 18l8.500-6L6 6zM16 6v12h2V6z',lock:'M18 8h-1V6A5 5 0 0 0 7 6v2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2zM9 6a3 3 0 0 1 6 0v2H9z',sound:'M3 9v6h4l5 5V4L7 9zm13.500 3A4.500 4.500 0 0 0 14 8v8a4.500 4.500 0 0 0 2.500-4z',mute:'M3 9v6h4l5 5V4L7 9zm12 0 6 6-1.400 1.400-6-6zm4.600-1.400L21 9l-6 6-1.400-1.400z',fit:'M3 5h18v14H3zm2 2v10h14V7z',pip:'M19 11h-8v6h8zm4 8V5a2 2 0 0 0-2-2H3a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2zm-2 0H3V5h18z',rotate:'M7 14H5v5h5v-2H7zm-2-4h2V7h3V5H5zm12 7h-3v2h5v-5h-2zM14 5v2h3v3h2V5z',refresh:'M17.650 6.350A8 8 0 1 0 19.700 14h-2.100A6 6 0 1 1 12 6c1.700 0 3.100.7 4.200 1.800L13 11h7V4z',chats:'M20 2H4a2 2 0 0 0-2 2v18l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2z',upload:'M9 16h6v-6h4l-7-7-7 7h4zm-4 2h14v2H5z',download:'M19 9h-4V3H9v6H5l7 7zM5 18v2h14v-2z',delete:'M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6zM19 4h-3.500l-1-1h-5l-1 1H5v2h14z',info:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-6h2zm0-8h-2V7h2z',all:'M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z',photo:'M21 19V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2zM8.500 13.500l2.500 3 3.500-4.500 4.500 6H5z',video:'M17 10.500V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.500l4 4v-11z',app:'M17 1H7a2 2 0 0 0-2 2v18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V3a2 2 0 0 0-2-2zm0 18H7V5h10z',document:'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zm-1 7V3.500L18.500 9z',other:'M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8z',check:'M9 16.200 4.800 12l-1.400 1.400L9 19 21 7l-1.400-1.400z'};
+const P={gear:'M19.4 13a7.5 7.5 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.5 7.5 0 0 0-1.7-1L15 3.3h-4l-.4 2.6a7.5 7.5 0 0 0-1.7 1l-2.5-1-2 3.5L6.5 11a7.5 7.5 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1a7.5 7.5 0 0 0 1.7 1l.4 2.6h4l.4-2.6a7.5 7.5 0 0 0 1.7-1l2.5 1 2-3.5zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z',logo:'M6 19a5 5 0 0 1-.5-10A7 7 0 0 1 19 10a4.5 4.5 0 0 1-.5 9z',back:'M20 11H8l5.5-5.5L12 4l-8 8 8 8 1.5-1.5L8 13h12z',more:'M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',play:'M8 5v14l11-7z',pause:'M6 19h4V5H6zm8-14v14h4V5z',prev:'M6 6h2v12H6zm3.500 6 8.500 6V6z',next:'M6 18l8.500-6L6 6zM16 6v12h2V6z',lock:'M18 8h-1V6A5 5 0 0 0 7 6v2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2zM9 6a3 3 0 0 1 6 0v2H9z',sound:'M3 9v6h4l5 5V4L7 9zm13.500 3A4.500 4.500 0 0 0 14 8v8a4.500 4.500 0 0 0 2.500-4z',mute:'M3 9v6h4l5 5V4L7 9zm12 0 6 6-1.400 1.400-6-6zm4.600-1.400L21 9l-6 6-1.400-1.400z',fit:'M3 5h18v14H3zm2 2v10h14V7z',pip:'M19 11h-8v6h8zm4 8V5a2 2 0 0 0-2-2H3a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2zm-2 0H3V5h18z',rotate:'M7 14H5v5h5v-2H7zm-2-4h2V7h3V5H5zm12 7h-3v2h5v-5h-2zM14 5v2h3v3h2V5z',refresh:'M17.650 6.350A8 8 0 1 0 19.700 14h-2.100A6 6 0 1 1 12 6c1.700 0 3.100.7 4.200 1.800L13 11h7V4z',chats:'M20 2H4a2 2 0 0 0-2 2v18l4-4h14a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2z',upload:'M9 16h6v-6h4l-7-7-7 7h4zm-4 2h14v2H5z',download:'M19 9h-4V3H9v6H5l7 7zM5 18v2h14v-2z',delete:'M6 19a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2V7H6zM19 4h-3.500l-1-1h-5l-1 1H5v2h14z',info:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-6h2zm0-8h-2V7h2z',all:'M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z',photo:'M21 19V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2zM8.500 13.500l2.500 3 3.500-4.500 4.500 6H5z',video:'M17 10.500V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.500l4 4v-11z',app:'M17 1H7a2 2 0 0 0-2 2v18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V3a2 2 0 0 0-2-2zm0 18H7V5h10z',document:'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zm-1 7V3.500L18.500 9z',other:'M10 4H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-8z',check:'M9 16.200 4.800 12l-1.400 1.400L9 19 21 7l-1.400-1.400z'};
 const ic=n=>`<svg viewBox="0 0 24 24"><path d="${P[n]}"/></svg>`,icon=(e,n)=>e.insertAdjacentHTML('afterbegin',ic(n));
 document.querySelectorAll('[data-i]').forEach(e=>icon(e,e.dataset.i));
 const btn=(n,text,fn,cls='')=>{const b=el('button',{textContent:text,onclick:fn,className:cls});if(n)icon(b,n);return b};
@@ -96,7 +97,7 @@ const size=n=>n>1e9?(n/1e9).toFixed(2)+' GB':n>1e6?(n/1e6).toFixed(1)+' MB':Math
 const time=t=>{t=Math.floor(t||0);const h=Math.floor(t/3600);return(h?h+':':'')+String(Math.floor(t/60)%60).padStart(h?2:1,'0')+':'+String(t%60).padStart(2,'0')};
 async function load(r){$('status').textContent='Loading files…';
  const res=await fetch('/api/files?refresh='+!!r);
- if(!res.ok){$('status').textContent='Could not load files. Tap Refresh.';return}
+ if(!res.ok){const e=await res.json().catch(()=>({}));$('status').textContent='Could not load files. '+(e.error||'')+' Tap Refresh.';return}
  all=await res.json();draw()}
 function draw(){
  $('tabs').replaceChildren(...Object.entries(cats).map(([k,v])=>btn(k,v,()=>{cat=k;draw()},k==cat?'on':'')));
@@ -106,13 +107,13 @@ function draw(){
  const groups=new Map();
  all.filter(f=>(cat=='all'||f.cat==cat)&&f.name.toLowerCase().includes(q)).sort(by).forEach(f=>{const k=key(f);groups.has(k)||groups.set(k,[]);groups.get(k).push(f)});
  list=[...groups.values()].flat();
- $('status').textContent=list.length?list.length+(list.length==1?' file':' files'):'No files here. Upload some or choose more chats.';
+ $('status').textContent=list.length?list.length+(list.length==1?' file':' files'):(all.length?'Nothing in this tab. '+all.length+' files are under All.':'No files found. Tap Chats to choose where to look.');
  const nodes=[];let i=0;
  for(const[k,items]of groups){if(k)nodes.push(el('h2',{textContent:k+' ('+items.length+')'}));
   for(const f of items){const n=i++,t=el('div',{className:'tile'+(picked.has(f.id)?' sel':''),tabIndex:0,onclick:()=>picked.size?pick(f,t):show(n),oncontextmenu:e=>{e.preventDefault();pick(f,t)}});icon(t,f.cat);
    if(f.cat=='photo'||f.cat=='video')t.append(el('img',{src:'/thumb/'+f.id,loading:'lazy',alt:'',onerror:e=>e.target.remove()}));
    const max=[34,16,9,6][cols()-1];t.append(el('span',{textContent:f.name.length>max?f.name.slice(0,max)+'..':f.name}),el('i',{textContent:size(f.size),className:'sz'}));if(f.duration)t.append(el('i',{textContent:time(f.duration),className:'du'}));nodes.push(t)}}
- $('grid').replaceChildren(...nodes);$('grid').style.gridTemplateColumns=`repeat(${cols()},1fr)`;$('grid').dataset.c=$('cols').value=cols()}
+ $('grid').replaceChildren(...nodes);$('grid').style.gridTemplateColumns=`repeat(${cols()},1fr)`;$('grid').dataset.c=cols();$('cols').innerHTML=ic('all')+' '+cols();$('chip').textContent='Chats: '+(chosen.map(c=>c.name).join(', ')||'Tap to choose')}
 const picked=new Set();
 const path=f=>'/file/'+f.id+'?dl=1&n='+encodeURIComponent(f.name);
 function note(t){$('status').textContent=t;if($('view').open)hud(t)}
@@ -208,7 +209,7 @@ const forms={keys:['Get API keys at my.telegram.org','API ID','API hash'],phone:
 async function boot(){const s=await(await fetch('/api/state')).json();
  if(s.error){const d=$('setup');d.replaceChildren(el('h1',{textContent:'Cannot reach Telegram'}),el('p',{textContent:s.error}),btn('refresh','Try again',()=>boot(),'on'),btn('lock','Change API keys',()=>setup('keys')));d.open||d.showModal();return}
  if(s.step!='ready')return setup(s.step);
- chosen=s.chosen;$('setup').close();load()}
+ chosen=s.chosen;$('setup').close();load().then(()=>{all.length||openChats()})}
 function setup(step,err){$('setup').className='';const d=$('setup'),[title,...labels]=forms[step];
  const inputs=labels.map(l=>el('input',{placeholder:l,type:step=='password'?'password':'text'}));
  const b=el('button',{textContent:'Continue',className:'on',onclick:async()=>{b.disabled=true;
@@ -228,7 +229,7 @@ const openChats=async keep=>{const d=$('setup'),r=await(await fetch('/api/chats'
  const top=el('div',{className:'top'});
  top.append(btn('back','Back',()=>d.close()),btn('check','Select all',()=>{r.chats.forEach(c=>sel.add(String(c.id)));paint()}),btn('refresh','Refresh',()=>openChats([...sel])),btn('delete','Clear',()=>{sel.clear();sel.add('me');paint()}),
   btn('lock','Log out',async()=>{await post('/api/login',{action:'logout'});all=[];draw();boot()}),save);
- d.className='chooser';d.replaceChildren(top,...rows,el('small',{textContent:'Version 4.1'}));paint();d.open||d.showModal()};
+ d.className='chooser';d.replaceChildren(top,...rows,el('small',{textContent:'Version 4.2'}));paint();d.open||d.showModal()};
 $('cfg').onclick=()=>openChats();
 function back(){if($('sheet').open){$('sheet').close();return true}
  if($('view').open){locked||close();return true}if(picked.size){unpick();return true}return false}
