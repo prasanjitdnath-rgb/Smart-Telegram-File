@@ -64,12 +64,24 @@ button.picked{border-color:#8b5cf6;box-shadow:0 0 10px #8b5cf655}button.picked i
 .disc{width:240px;height:240px;border-radius:50%;background:#191524 center/cover;display:grid;place-items:center;border:8px solid #ffffff14;box-shadow:0 0 50px #8b5cf666;animation:r 12s linear infinite}.disc.stop{animation-play-state:paused}.disc svg{width:80px;height:80px;color:#8b5cf6}
 #music .row{justify-content:center;flex-wrap:wrap}#music input{width:100%;accent-color:#8b5cf6}
 #mini{position:fixed;left:8px;right:8px;bottom:8px;z-index:2;display:flex;gap:8px;align-items:center;background:#231d3d;border:1px solid #43308f;border-radius:14px;padding:6px 10px}#mini[hidden]{display:none}
+
+:root{--bg:#0e0c16;--card:#1b182a}
+header{padding:10px 12px 0;gap:10px;border-bottom:1px solid #2b2740}header>.row:first-child{gap:6px}
+.logo{width:38px;height:38px;border-radius:10px}h1{font-size:21px;font-weight:600}header .i{padding:7px}
+header .i[data-i=upload]{padding:8px 16px!important;border-radius:9px!important;background:#825cf5!important;font-weight:500}
+#q{height:38px;padding:0 10px 0 36px;font-size:13.5px;border:1px solid #353150;border-radius:9px;background:var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a49fb5' stroke-width='2.4' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='m20 20-4-4'/%3E%3C/svg%3E") 11px center/17px no-repeat}
+#filter{height:38px;width:111px;flex:none;justify-content:center;padding:0;font-size:13px;border-radius:9px;background:#211d38;border-color:#4a3d86}#filter svg{width:17px;height:17px}
+#row2{gap:8px;padding:16px 0;border-top:1px solid #2b2740}#row2 button{height:31px;padding:0 9px;font-size:10.5px;border-radius:8px;gap:6px}#row2 svg{width:14px;height:14px}
+#row2 #chip .dim{color:var(--dim);flex:none}#chip .grow{flex:0 1 auto}#row2 #cols{width:31px;justify-content:center;padding:0}#cols svg{width:18px;height:18px}#cols svg+svg{display:none}
+header #status.show{padding-bottom:8px}
+#grid{gap:6px;padding:12px 8px}#grid .tile{aspect-ratio:1;border-radius:10px}#grid[data-c="1"] .tile{aspect-ratio:16/9}
+#grid .tile span{font-size:11px;padding-bottom:7px;background:linear-gradient(#0000,#000b)}#grid .tile i.sz{background:#14111fd9;bottom:5px}
 </style>
 <header>
- <div class="row"><div class="logo"><svg class="appicon" viewBox="18 18 72 72" width="100%" height="100%" aria-hidden="true"><defs><linearGradient id="lb" x2="1" y2="1"><stop stop-color="#2F2C4A"/><stop offset="1" stop-color="#1C1A30"/></linearGradient><linearGradient id="lc" x2="1" y2="1"><stop stop-color="#B583FF"/><stop offset="1" stop-color="#4B3CB5"/></linearGradient></defs><rect x="18.5" y="18.5" width="71" height="71" rx="17" fill="url(#lb)" stroke="#45416A"/><path d="M38.5,70A9.5,9.5 0 0 1 38.5,51Q41,51 43,49.5A13.3,13.3 0 0 1 68.5,49.5Q69,51 70,51A9.5,9.5 0 0 1 69.5,70Z" fill="url(#lc)" stroke="#C9B5FF" stroke-opacity=".35" stroke-width=".8"/></svg></div><h1 class="grow">My File</h1>
+ <div class="row"><div class="logo"><svg class="appicon" viewBox="18 18 72 72" width="100%" height="100%" aria-hidden="true"><defs><linearGradient id="lb" x2="1" y2="1"><stop stop-color="#A083F7"/><stop offset="1" stop-color="#47279E"/></linearGradient></defs><rect x="18" y="18" width="72" height="72" rx="18" fill="url(#lb)"/><path d="M38.5,70A9.5,9.5 0 0 1 38.5,51Q41,51 43,49.5A13.3,13.3 0 0 1 68.5,49.5Q69,51 70,51A9.5,9.5 0 0 1 69.5,70Z" fill="#fff"/></svg></div><h1 class="grow">My File</h1>
   <button class="i" id="ref" data-i="refresh" aria-label="Refresh"></button><button class="i" id="cfg" data-i="gear" aria-label="Chat settings"></button>
   <label class="i on up" data-i="upload">Upload<input id="up" type="file" multiple hidden></label></div>
- <input id="q" placeholder="🔍︎  Search files, media, chats…">
+ <input id="q" placeholder="Search files, media, chats…">
  <div class="row" id="tabs"></div>
  <button id="chip"></button>
  <div class="row"><select id="group"><option value="">Group: None</option><option value="month">Group: Month</option><option value="cat">Group: Type</option><option value="chat">Group: Chat</option></select>
@@ -124,7 +136,7 @@ function draw(){all.forEach(f=>{f.orig??=f.name;f.name=meta.name[f.id]||f.orig})
   for(const f of items){const n=i++,t=el('div',{className:'tile'+(picked.has(f.id)?' sel':''),tabIndex:0,onclick:()=>picked.size?pick(f,t):show(n),oncontextmenu:e=>{e.preventDefault();pick(f,t)}});icon(t,f.cat);
    if(f.cat=='photo'||f.cat=='video')t.classList.add('media'),t.append(el('img',{src:'/thumb/'+f.id,loading:'lazy',alt:'',onload:e=>e.target.parentNode.classList.add('ok'),onerror:e=>{e.target.parentNode.classList.add('ok');e.target.remove()}}));
    const max=[34,16,9,6][cols()-1];t.append(el('span',{textContent:f.name.length>max?f.name.slice(0,max)+'..':f.name}),el('i',{textContent:size(f.size),className:'sz'}));if(f.duration)t.append(el('i',{textContent:time(f.duration),className:'du'}));nodes.push(t)}}
- $('grid').replaceChildren(...folderTiles(),...nodes);paintBar();$('grid').style.gridTemplateColumns=`repeat(${cols()},1fr)`;$('grid').dataset.c=cols();$('cols').innerHTML=ic('all')+ic('chev');$('chip').innerHTML=ic('chats')+'<span class="grow"></span><b>'+all.length+'</b>';$('chip').children[1].textContent='Chats: '+(chosen.map(c=>c.name).join(', ')||'Tap to choose')+'  •  '+all.length+' files'}
+ $('grid').replaceChildren(...folderTiles(),...nodes);paintBar();$('grid').style.gridTemplateColumns=`repeat(${cols()},1fr)`;$('grid').dataset.c=cols();$('cols').innerHTML=ic('all')+ic('chev')}
 const picked=new Set();
 let repeat=false;function tracks(k){const l=JSON.parse(V.tracks(k)||'[]');sheet(...(l.length?l.map(t=>btn('check',t.name,()=>{V.track(k,t.id);$('sheet').close()})):[el('p',{textContent:'No tracks available'})]))}
 const path=f=>'/file/'+f.id+'?dl=1&n='+encodeURIComponent(f.name);
@@ -246,7 +258,7 @@ const openChats=async keep=>{const d=$('setup'),r=await(await fetch('/api/chats'
  top.append(btn('back','Back',leave),btn('refresh','Refresh',()=>openChats([...sel])),
   btn('check','Select All',()=>{r.chats.forEach(c=>sel.add(String(c.id)));paint();persist()}),btn('delete','Clear',()=>{sel.clear();sel.add('me');paint();persist()}),
   btn('logout','Log Out',async()=>{await post('/api/login',{action:'logout'});all=[];draw();boot()}));d.leave=leave;
- d.className='chooser';d.oncancel=e=>{e.preventDefault();leave()};d.replaceChildren(top,...rows,el('small',{textContent:'Version 6.1'}));paint();d.open||d.showModal()};
+ d.className='chooser';d.oncancel=e=>{e.preventDefault();leave()};d.replaceChildren(top,...rows,el('small',{textContent:'Version 6.2'}));paint();d.open||d.showModal()};
 $('cfg').onclick=()=>openChats();
 function back(){if($('music').open){$('music').close();return true}if(dir&&!$('view').open&&!$('setup').open&&!$('sheet').open){dir='';draw();return true}if($('setup').open&&$('setup').className=='chooser'&&!$('sheet').open){$('setup').leave();return true}if($('sheet').open){$('sheet').close();return true}
  if($('view').open){locked||close();return true}if(picked.size){unpick();return true}return false}
@@ -291,7 +303,8 @@ const filterBtn=el('button',{id:'filter',onclick:()=>sheet(...Object.entries(cat
 const groupBtn=el('button',{id:'grp',onclick:()=>sheet(...Object.entries(sorts).map(([k,v])=>btn('',v,()=>{$('sort').value=k;close2();draw()},$('sort').value==k?'on':'')),
  ...[...$('group').options].map(o=>btn('',o.textContent,()=>{$('group').value=o.value;close2();draw()},$('group').value==o.value?'on':'')))});
 {const a=el('div',{className:'row'}),b=el('div',{className:'row',id:'row2'});$('q').before(a);a.append($('q'),filterBtn);$('q').style.flex=1;$('q').style.minWidth=0;a.after(b);b.append($('chip'),groupBtn,$('cols'))}
-function paintBar(){filterBtn.innerHTML=ic('filter')+' Filter: '+cats[cat]+' ▾';groupBtn.textContent=sorts[$('sort').value]+' ▾'}
+function paintBar(){filterBtn.innerHTML=ic('filter')+' Filter: '+cats[cat]+' ▾';groupBtn.innerHTML=ic('all')+' Group: '+sorts[$('sort').value]+' ▾';
+ const c=$('chip');P.forum='M3 4h13v9H7l-4 3.5zM18 8h3v12.5L17 17H8v-2h10z';c.innerHTML=ic('forum');c.append(el('span',{className:'grow',textContent:'Chats: '+(chosen.map(x=>x.name).join(', ')||'Choose')}),el('span',{className:'dim',textContent:'· '+all.length+' files'}))}
 new MutationObserver(()=>$('status').classList.toggle('show',!/^Files \(/.test($('status').textContent))).observe($('status'),{childList:true});
 function photo(f,url){const img=el('img',{alt:f.name,src:'/thumb/'+f.id});ring(0);
  (async()=>{try{const r=await net(url),total=+r.headers.get('Content-Length'),rd=r.body.getReader(),parts=[];let n=0;
