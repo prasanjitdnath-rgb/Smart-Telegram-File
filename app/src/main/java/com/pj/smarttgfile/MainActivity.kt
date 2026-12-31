@@ -35,7 +35,7 @@ class MainActivity : Activity() {
         root.addView(video); root.addView(web)
         buildLock(); root.addView(lockView); setContentView(root)
         if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
-        vlc = LibVLC(this, arrayListOf("--network-caching=1500"))
+        vlc = LibVLC(this, arrayListOf("--network-caching=800"))
         mp = MediaPlayer(vlc); mp.attachViews(video, null, false, true)
         mp.setEventListener { e ->
             when (e.type) {
@@ -78,7 +78,7 @@ class MainActivity : Activity() {
         window.navigationBarColor = 0xFF0C0A12.toInt()
         web.loadDataWithBaseURL(null, """<body style="margin:0;height:100vh;display:grid;place-content:center;justify-items:center;gap:18px;background:#0c0a12;color:#f5f3fa;font:20px sans-serif">
 <style>@keyframes p{50%{transform:scale(1.12)}}@keyframes r{to{transform:rotate(360deg)}}</style>
-<div style="width:108px;height:108px;animation:p 1.2s infinite"><svg class="appicon" viewBox="18 18 72 72" width="100%" height="100%" aria-hidden="true"><defs><linearGradient id="lb" x2="1" y2="1"><stop stop-color="#2F2C4A"/><stop offset="1" stop-color="#1C1A30"/></linearGradient><linearGradient id="lc" x2="1" y2="1"><stop stop-color="#B583FF"/><stop offset="1" stop-color="#4B3CB5"/></linearGradient></defs><rect x="18.5" y="18.5" width="71" height="71" rx="17" fill="url(#lb)" stroke="#45416A"/><path d="M38.5,70A9.5,9.5 0 0 1 38.5,51Q41,51 43,49.5A13.3,13.3 0 0 1 68.5,49.5Q69,51 70,51A9.5,9.5 0 0 1 69.5,70Z" fill="url(#lc)" stroke="#C9B5FF" stroke-opacity=".35" stroke-width=".8"/></svg></div>Telegram
+<div style="width:108px;height:108px;animation:p 1.2s infinite"><svg class="appicon" viewBox="18 18 72 72" width="100%" height="100%" aria-hidden="true"><defs><linearGradient id="lb" x2="1" y2="1"><stop stop-color="#2F2C4A"/><stop offset="1" stop-color="#1C1A30"/></linearGradient><linearGradient id="lc" x2="1" y2="1"><stop stop-color="#B583FF"/><stop offset="1" stop-color="#4B3CB5"/></linearGradient></defs><rect x="18.5" y="18.5" width="71" height="71" rx="17" fill="url(#lb)" stroke="#45416A"/><path d="M38.5,70A9.5,9.5 0 0 1 38.5,51Q41,51 43,49.5A13.3,13.3 0 0 1 68.5,49.5Q69,51 70,51A9.5,9.5 0 0 1 69.5,70Z" fill="url(#lc)" stroke="#C9B5FF" stroke-opacity=".35" stroke-width=".8"/></svg></div>My File
 <div style="width:30px;height:30px;border-radius:50%;border:3px solid #8b5cf655;border-top-color:#8b5cf6;animation:r .8s linear infinite"></div></body>""", "text/html", "utf-8", null)
         val page = assets.open("index.html").bufferedReader().readText()
         Thread {
@@ -145,6 +145,13 @@ class MainActivity : Activity() {
         }
         @JavascriptInterface fun track(kind: String, id: Int) = runOnUiThread {
             if (kind == "audio") mp.setAudioTrack(id) else mp.setSpuTrack(id)
+        }
+        @JavascriptInterface fun playAt(path: String, sec: Double) = runOnUiThread {
+            mp.stop()
+            val media = Media(vlc, Uri.parse("$base$path?k=$token"))
+            media.setHWDecoderEnabled(true, false)
+            if (sec > 0) media.addOption(":start-time=$sec")
+            mp.media = media; media.release(); mp.play()
         }
         @JavascriptInterface fun resume() = runOnUiThread { mp.play() }
         @JavascriptInterface fun pause() = runOnUiThread { mp.pause() }
@@ -234,7 +241,7 @@ class MainActivity : Activity() {
     private fun authenticate() {
         if (asking) return
         val guard = getSystemService(android.app.KeyguardManager::class.java)
-        val screen = guard.createConfirmDeviceCredentialIntent("Unlock Telegram", "Use your phone's screen lock")
+        val screen = guard.createConfirmDeviceCredentialIntent("Unlock My File", "Use your phone's screen lock")
         if (screen == null) {
             Toast.makeText(this, "Set a screen lock on your phone to protect this app", Toast.LENGTH_LONG).show()
             lockView.visibility = View.GONE; return

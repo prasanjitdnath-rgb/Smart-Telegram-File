@@ -17,6 +17,24 @@ def ige(data, key, iv, enc):  # fast AES-IGE; Telethon's pure Python fallback is
         y = n(f((x ^ a).to_bytes(16, "big")), "big") ^ b
         out[i:i+16] = y.to_bytes(16, "big"); a, b = y, x
     return bytes(out)
+def _openssl():  # native AES-IGE from the app's own OpenSSL: many times faster than the Python loop
+    import ctypes
+    for n in ("libcrypto_python.so", "libcrypto_chaquopy.so", "libcrypto.so.3", "libcrypto.so.1.1"):
+        try:
+            L = ctypes.CDLL(n); L.AES_ige_encrypt
+        except (OSError, AttributeError): continue
+        L.AES_ige_encrypt.argtypes = [ctypes.c_char_p, ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_int]
+        def fast(data, key, iv, enc):
+            if enc and len(data) % 16: data += os.urandom(16 - len(data) % 16)
+            k = ctypes.create_string_buffer(256); v = ctypes.create_string_buffer(bytes(iv), 32)
+            (L.AES_set_encrypt_key if enc else L.AES_set_decrypt_key)(bytes(key), len(key) * 8, k)
+            out = ctypes.create_string_buffer(len(data))
+            L.AES_ige_encrypt(bytes(data), out, len(data), k, v, 1 if enc else 0)
+            return out.raw
+        return fast
+    return None
+slow = ige
+ige = _openssl() or slow
 AES.encrypt_ige = staticmethod(lambda d, k, v: ige(d, k, v, True))
 AES.decrypt_ige = staticmethod(lambda d, k, v: ige(d, k, v, False))
 
@@ -33,15 +51,21 @@ def write(path, obj):  # atomic: a killed app cannot leave half a file
     os.replace(tmp, path)
 def save(): write(os.path.join(DIR, "config.json"), cfg)
 
+conn = asyncio.Lock()
 async def connect():
+    async with conn: await _connect()
+async def _connect():
     global tg
     if tg is None: tg = TelegramClient(os.path.join(DIR, "tg"), int(cfg["api_id"]), cfg["api_hash"], flood_sleep_threshold=120)
     if not tg.is_connected(): await tg.connect()
 
 async def state():
     if "api_id" not in cfg: return {"step": "keys"}
+    if cfg.get("authed"):  # open instantly from the saved list, connect behind it
+        asyncio.ensure_future(connect()); return {"step": "ready", "chosen": chosen()}
     await connect()
     if await tg.is_user_authorized():
+        cfg["authed"] = True; save()
         return {"step": "ready", "chosen": chosen()}
     return {"step": login.get("step", "phone")}
 
@@ -58,7 +82,7 @@ async def do_login(d):
         except errors.SessionPasswordNeededError: login["step"] = "password"
     elif a == "password": await tg.sign_in(password=d["a"])
     elif a == "logout":
-        await tg.log_out(); tg = None; clear(); login.clear(); cfg.pop("chats", None); save()
+        await connect(); await tg.log_out(); tg = None; clear(); cfg.pop("authed", None); login.clear(); cfg.pop("chats", None); save()
     return await state()
 
 rechecked = set()
@@ -80,6 +104,7 @@ def drop(c, key):
 def clear():
     global index
     index = None; msgs.clear()
+    if os.path.exists(os.path.join(DIR, "meta.json")): os.remove(os.path.join(DIR, "meta.json"))
     if os.path.exists(store_path()): os.remove(store_path())
     for n in os.listdir(CACHE):
         if n.startswith("t_"): os.remove(os.path.join(CACHE, n))
@@ -116,11 +141,12 @@ async def files(refresh, more=False):
             elif more: args = {"limit": 1000, "offset_id": s["low"]}
             else: args = {"limit": None, "min_id": s["top"]}  # only new messages
             try:
+                await connect()
                 if not resolved: await tg.get_dialogs(); resolved = True
                 new = {**s, "items": dict(s["items"])} if s else {"items": {}, "top": 0, "low": 0}
                 async for m in tg.iter_messages(cid(c["id"]), wait_time=1, **args):
                     new["top"] = max(new["top"], m.id); new["low"] = min(new["low"] or m.id, m.id)
-                    if m.file: x = info(m, c); new["items"][x["id"]] = x
+                    if m.file: x = info(m, c); new["items"][x["id"]] = x; msgs[x["id"]] = (time.time(), m)
                 s = store[k] = new
             except Exception as e:
                 error = e
@@ -144,7 +170,13 @@ class H(BaseHTTPRequestHandler):
         try:
             size = int(self.headers.get("Content-Length", 0))
             if method == "GET" and p == [""]: return self.send(PAGE.encode(), "text/html; charset=utf-8")
-            if "api_id" in cfg and p[0] in ("api", "file", "thumb"): run(connect())  # never use a missing client
+            if "api_id" in cfg and p[0] in ("api", "file", "thumb") and not (p == ["api", "files"] and "refresh=true" not in u.query) and p not in (["api", "state"], ["api", "meta"]): run(connect())  # never use a missing client
+            if p == ["api", "meta"]:
+                path = os.path.join(DIR, "meta.json")
+                if method == "POST": write(path, json.loads(self.rfile.read(size))); return self.send({})
+                try:
+                    with open(path) as f: return self.send(json.load(f))
+                except (OSError, ValueError): return self.send({})
             if p == ["api", "state"]: return self.send(run(state()))
             if p == ["api", "login"]: return self.send(run(do_login(json.loads(self.rfile.read(size)))))
             if p == ["api", "chats"]: return self.send(run(chats()))
@@ -196,12 +228,20 @@ class H(BaseHTTPRequestHandler):
         if "dl=1" in query: self.send_header("Content-Disposition", "attachment; filename*=UTF-8''" + quote(x["name"]))
         self.end_headers()
         skip, left = start % BLOCK, end - start + 1
-        it = tg.iter_download(m.media, offset=start - skip, request_size=BLOCK, file_size=size).__aiter__()
+        async def chunk(off):
+            async for c in tg.iter_download(m.media, offset=off, request_size=BLOCK, limit=1, file_size=size): return bytes(c)
+            return b""
+        offset, ahead = start - skip, []
         try:
             while left > 0:
-                part = bytes(run(it.__anext__())[skip:skip + left]); skip = 0; left -= len(part)
+                while len(ahead) < 4 and offset <= end:  # fetch 4 blocks at once
+                    ahead.append(asyncio.run_coroutine_threadsafe(chunk(offset), loop)); offset += BLOCK
+                part = ahead.pop(0).result()[skip:skip + left]; skip = 0; left -= len(part)
+                if not part: break
                 self.wfile.write(part)
         except Exception: self.close_connection = True
+        finally:
+            for f in ahead: f.cancel()
 
     def do_GET(self): self.handle_one("GET")
     def do_POST(self): self.handle_one("POST")
