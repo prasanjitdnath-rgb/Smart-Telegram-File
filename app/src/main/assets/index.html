@@ -56,9 +56,10 @@ header{grid-template-columns:minmax(0,1fr)}main,header .row{min-width:0}#lvl{pos
 #cols{display:flex;gap:4px}
 button.chat{display:flex;gap:14px;align-items:center;text-align:left;border:1px solid #353150;background:#1a1829;padding:15px}button.chat i{width:26px;height:26px;border-radius:50%;background:#8b5cf6;display:grid;place-items:center;visibility:hidden}button.chat i svg{width:18px;height:18px}
 button.picked{border-color:#8b5cf6;box-shadow:0 0 10px #8b5cf655}button.picked i{visibility:visible}
+.logo{padding:0;border:0;overflow:hidden;background:none}.appicon{width:100%;height:100%;fill:initial}
 </style>
 <header>
- <div class="row"><div class="logo" data-i="logo"></div><h1 class="grow">Telegram</h1>
+ <div class="row"><div class="logo"><svg class="appicon" viewBox="18 18 72 72" aria-hidden="true"><defs><linearGradient id="ig" x2="1" y2="1"><stop stop-color="#A78BFA"/><stop offset="1" stop-color="#4C1D95"/></linearGradient></defs><rect x="18" y="18" width="72" height="72" fill="url(#ig)"/><path fill="#fff" d="M41,74a15,15 0,0 1,-2 -30a19,19 0,0 1,36 3a13.5,13.5 0,0 1,-2 27z"/><path fill="#6D28D9" d="M41,57L69,46L61,69L54,62L49,67V60Z"/></svg></div><h1 class="grow">Telegram</h1>
   <button class="i" id="ref" data-i="refresh" aria-label="Refresh"></button><button class="i" id="cfg" data-i="gear" aria-label="Chat settings"></button>
   <label class="i on up" data-i="upload">Upload<input id="up" type="file" multiple hidden></label></div>
  <input id="q" placeholder="🔍︎  Search files, media, chats…">
@@ -224,17 +225,19 @@ function setup(step,err){$('setup').className='';const d=$('setup'),[title,...la
  if(!d.open)d.showModal()}
 const openChats=async keep=>{const d=$('setup'),r=await(await fetch('/api/chats')).json();
  const ids=(keep||r.chosen).filter(k=>r.chats.some(c=>String(c.id)==k)),sel=new Set(ids.length?ids:['me']);
- const apply=async show=>{const next=r.chats.filter(c=>sel.has(String(c.id)));await post('/api/chat',next);chosen=next;all=[];if(show)d.close();await load(false);if(!show)note('Saved')};
+ let dirty=false,chain=Promise.resolve();
+ const persist=()=>{dirty=true;const next=r.chats.filter(c=>sel.has(String(c.id)));chosen=next;chain=chain.then(()=>net('/api/chat',{method:'POST',body:JSON.stringify(next)})).catch(()=>note('Could not save the selection'))};
+ const leave=async()=>{d.close();d.className='';await chain;if(dirty){all=[];draw();load(false)}};
  const paint=()=>rows.forEach((b,i)=>b.classList.toggle('picked',sel.has(String(r.chats[i].id))));
- const rows=r.chats.map(c=>{const b=btn({me:'save',group:'chats',channel:'horn'}[c.type],'',()=>{const k=String(c.id);sel.has(k)?sel.delete(k):sel.add(k);sel.size||sel.add('me');paint()},'chat');
+ const rows=r.chats.map(c=>{const b=btn({me:'save',group:'chats',channel:'horn'}[c.type],'',()=>{const k=String(c.id);sel.has(k)?sel.delete(k):sel.add(k);sel.size||sel.add('me');paint();persist()},'chat');
   b.append(el('span',{className:'grow',textContent:c.name}),el('i',{innerHTML:ic('check')}));return b});
  const top=el('div',{className:'top'});
- top.append(btn('back','Back',()=>d.close()),btn('undo','Back to Show',()=>apply(true)),btn('refresh','Refresh',()=>openChats([...sel])),
-  btn('check','Select All',()=>{r.chats.forEach(c=>sel.add(String(c.id)));paint()}),btn('delete','Clear',()=>{sel.clear();sel.add('me');paint()}),
-  btn('logout','Log Out',async()=>{await post('/api/login',{action:'logout'});all=[];draw();boot()}),btn('disk','Save',()=>apply(false)));
- d.className='chooser';d.replaceChildren(top,...rows,el('small',{textContent:'Version 5.0'}));paint();d.open||d.showModal()};
+ top.append(btn('back','Back',leave),btn('refresh','Refresh',()=>openChats([...sel])),
+  btn('check','Select All',()=>{r.chats.forEach(c=>sel.add(String(c.id)));paint();persist()}),btn('delete','Clear',()=>{sel.clear();sel.add('me');paint();persist()}),
+  btn('logout','Log Out',async()=>{await post('/api/login',{action:'logout'});all=[];draw();boot()}));d.leave=leave;
+ d.className='chooser';d.oncancel=e=>{e.preventDefault();leave()};d.replaceChildren(top,...rows,el('small',{textContent:'Version 5.1'}));paint();d.open||d.showModal()};
 $('cfg').onclick=()=>openChats();
-function back(){if($('sheet').open){$('sheet').close();return true}
+function back(){if($('setup').open&&$('setup').className=='chooser'&&!$('sheet').open){$('setup').leave();return true}if($('sheet').open){$('sheet').close();return true}
  if($('view').open){locked||close();return true}if(picked.size){unpick();return true}return false}
 const busy=t=>{const b=$('busy');if(b.matches(':popover-open'))b.hidePopover();if(t){b.lastChild.textContent=t;b.showPopover()}};
 const net=window.fetch.bind(window);window.fetch=async(u,o)=>{const w=/api\/(state|login|chat|files)/.test(u);w&&busy('Please wait…');try{return await net(u,o)}finally{w&&busy()}};

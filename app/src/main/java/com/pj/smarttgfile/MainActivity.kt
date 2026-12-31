@@ -1,6 +1,8 @@
 package com.pj.smarttgfile
 
 import android.app.Activity
+import android.hardware.biometrics.BiometricManager
+import android.hardware.biometrics.BiometricPrompt
 import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
@@ -32,7 +34,9 @@ class MainActivity : Activity() {
         web = WebView(this)
         val video = org.videolan.libvlc.util.VLCVideoLayout(this)
         root.setBackgroundColor(0xFF000000.toInt())
-        root.addView(video); root.addView(web); setContentView(root)
+        root.addView(video); root.addView(web)
+        buildLock(); root.addView(lockView); setContentView(root)
+        if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(false)
         vlc = LibVLC(this, arrayListOf("--network-caching=1500"))
         mp = MediaPlayer(vlc); mp.attachViews(video, null, false, true)
         mp.setEventListener { e ->
@@ -60,7 +64,7 @@ class MainActivity : Activity() {
                 picker?.onReceiveValue(null); picker = cb
                 val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
                     .setType("*/*").putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-                startActivityForResult(i, 1); return true
+                external = true; startActivityForResult(i, 1); return true
             }
             override fun onShowCustomView(v: View, cb: CustomViewCallback) {
                 full = v; root.addView(v, ViewGroup.LayoutParams(-1, -1))
@@ -187,7 +191,7 @@ class MainActivity : Activity() {
             check(total < 0 || done == total)
             note("Saved to Downloads: $name")
             if (open) runOnUiThread {
-                try { startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(dest, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
+                try { external = true; startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(dest, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }
                 catch (e: Exception) { Toast.makeText(this, "No app can open this file", Toast.LENGTH_LONG).show() }
             }
         } catch (e: Exception) {
@@ -199,6 +203,62 @@ class MainActivity : Activity() {
     override fun onStop() {
         super.onStop()
         if (mp.isPlaying) mp.pause()
+        stoppedAt = SystemClock.elapsedRealtime()
+        if (!external && !asking) lock()
+    }
+
+    // App lock: the phone's own fingerprint, face, PIN, pattern or password
+    private lateinit var lockView: View
+    private var asking = false
+    private var external = false
+    private var stoppedAt = 0L
+    private var lastBack = 0L
+
+    private fun buildLock() {
+        val box = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER
+            setBackgroundColor(0xFF0C0A12.toInt()); isClickable = true
+        }
+        val icon = android.widget.ImageView(this).apply { setImageResource(R.mipmap.ic_launcher) }
+        val size = (96 * resources.displayMetrics.density).toInt()
+        box.addView(icon, size, size)
+        box.addView(android.widget.Button(this).apply { text = "Unlock"; setOnClickListener { authenticate() } },
+            android.widget.LinearLayout.LayoutParams(-2, -2).apply { topMargin = size / 3 })
+        lockView = box
+    }
+
+    private fun lock() { lockView.visibility = View.VISIBLE }
+
+    private fun authenticate() {
+        if (asking) return
+        if (!getSystemService(android.app.KeyguardManager::class.java).isDeviceSecure) {
+            Toast.makeText(this, "Set a screen lock on your phone to protect this app", Toast.LENGTH_LONG).show()
+            lockView.visibility = View.GONE; return
+        }
+        asking = true
+        val prompt = BiometricPrompt.Builder(this).setTitle("Unlock Telegram")
+        if (Build.VERSION.SDK_INT >= 30) prompt.setAllowedAuthenticators(
+            BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
+        else @Suppress("DEPRECATION") prompt.setDeviceCredentialAllowed(true)
+        prompt.build().authenticate(CancellationSignal(), mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                asking = false; lockView.visibility = View.GONE
+            }
+            override fun onAuthenticationError(code: Int, message: CharSequence) { asking = false }
+        })
+    }
+
+    private var unlockOnResume = true
+    override fun onStart() {
+        super.onStart()
+        if (external && SystemClock.elapsedRealtime() - stoppedAt > 120_000) lock()
+        external = false
+        unlockOnResume = lockView.visibility == View.VISIBLE
+    }
+    override fun onResume() {
+        super.onResume()
+        if (unlockOnResume) { unlockOnResume = false; authenticate() }
     }
 
     override fun onActivityResult(req: Int, res: Int, data: Intent?) {
@@ -211,7 +271,13 @@ class MainActivity : Activity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        if (full != null) web.webChromeClient?.onHideCustomView()
-        else web.evaluateJavascript("back()") { if (it != "true") moveTaskToBack(true) }
+        if (lockView.visibility == View.VISIBLE) { moveTaskToBack(true); return }
+        web.evaluateJavascript("back()") {
+            if (it != "true") {
+                val now = SystemClock.elapsedRealtime()
+                if (now - lastBack < 2000) finish()
+                else { lastBack = now; Toast.makeText(this, "Swipe back again to close", Toast.LENGTH_SHORT).show() }
+            }
+        }
     }
 }
