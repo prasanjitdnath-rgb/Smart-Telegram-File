@@ -134,6 +134,16 @@ class MainActivity : Activity() {
             val media = Media(vlc, Uri.parse("$base$path?k=$token"))
             media.setHWDecoderEnabled(true, false); mp.media = media; media.release(); mp.play()
         }
+        @JavascriptInterface fun tracks(kind: String): String {
+            val out = org.json.JSONArray()
+            (if (kind == "audio") mp.audioTracks else mp.spuTracks)?.forEach {
+                out.put(org.json.JSONObject().put("id", it.id).put("name", it.name))
+            }
+            return out.toString()
+        }
+        @JavascriptInterface fun track(kind: String, id: Int) = runOnUiThread {
+            if (kind == "audio") mp.setAudioTrack(id) else mp.setSpuTrack(id)
+        }
         @JavascriptInterface fun resume() = runOnUiThread { mp.play() }
         @JavascriptInterface fun pause() = runOnUiThread { mp.pause() }
         @JavascriptInterface fun stop() = runOnUiThread { mp.stop() }
