@@ -1,8 +1,6 @@
 package com.pj.smarttgfile
 
 import android.app.Activity
-import android.hardware.biometrics.BiometricManager
-import android.hardware.biometrics.BiometricPrompt
 import android.content.ContentValues
 import android.content.Intent
 import android.net.Uri
@@ -80,7 +78,7 @@ class MainActivity : Activity() {
         window.navigationBarColor = 0xFF0C0A12.toInt()
         web.loadDataWithBaseURL(null, """<body style="margin:0;height:100vh;display:grid;place-content:center;justify-items:center;gap:18px;background:#0c0a12;color:#f5f3fa;font:20px sans-serif">
 <style>@keyframes p{50%{transform:scale(1.12)}}@keyframes r{to{transform:rotate(360deg)}}</style>
-<div style="width:96px;height:96px;border-radius:28px;background:linear-gradient(135deg,#a78bfa,#4c1d95);animation:p 1.2s infinite"></div>Telegram
+<div style="width:108px;height:108px;animation:p 1.2s infinite"><svg class="appicon" viewBox="18 18 72 72" width="100%" height="100%" aria-hidden="true"><defs><linearGradient id="lb" x2="1" y2="1"><stop stop-color="#2F2C4A"/><stop offset="1" stop-color="#1C1A30"/></linearGradient><linearGradient id="lc" x2="1" y2="1"><stop stop-color="#B583FF"/><stop offset="1" stop-color="#4B3CB5"/></linearGradient></defs><rect x="18.5" y="18.5" width="71" height="71" rx="17" fill="url(#lb)" stroke="#45416A"/><path d="M38.5,70A9.5,9.5 0 0 1 38.5,51Q41,51 43,49.5A13.3,13.3 0 0 1 68.5,49.5Q69,51 70,51A9.5,9.5 0 0 1 69.5,70Z" fill="url(#lc)" stroke="#C9B5FF" stroke-opacity=".35" stroke-width=".8"/></svg></div>Telegram
 <div style="width:30px;height:30px;border-radius:50%;border:3px solid #8b5cf655;border-top-color:#8b5cf6;animation:r .8s linear infinite"></div></body>""", "text/html", "utf-8", null)
         val page = assets.open("index.html").bufferedReader().readText()
         Thread {
@@ -220,33 +218,29 @@ class MainActivity : Activity() {
             gravity = android.view.Gravity.CENTER
             setBackgroundColor(0xFF0C0A12.toInt()); isClickable = true
         }
-        val icon = android.widget.ImageView(this).apply { setImageResource(R.mipmap.ic_launcher) }
+        val icon = android.widget.ImageView(this).apply { setImageResource(R.drawable.logo) }
         val size = (96 * resources.displayMetrics.density).toInt()
         box.addView(icon, size, size)
-        box.addView(android.widget.Button(this).apply { text = "Unlock"; setOnClickListener { authenticate() } },
-            android.widget.LinearLayout.LayoutParams(-2, -2).apply { topMargin = size / 3 })
+        box.addView(android.widget.TextView(this).apply {
+            text = "Tap to unlock"; textSize = 14f; setTextColor(0xFF9C96AD.toInt())
+        }, android.widget.LinearLayout.LayoutParams(-2, -2).apply { topMargin = size / 4 })
+        box.setOnClickListener { authenticate() }
         lockView = box
     }
 
     private fun lock() { lockView.visibility = View.VISIBLE }
 
+    @Suppress("DEPRECATION")
     private fun authenticate() {
         if (asking) return
-        if (!getSystemService(android.app.KeyguardManager::class.java).isDeviceSecure) {
+        val guard = getSystemService(android.app.KeyguardManager::class.java)
+        val screen = guard.createConfirmDeviceCredentialIntent("Unlock Telegram", "Use your phone's screen lock")
+        if (screen == null) {
             Toast.makeText(this, "Set a screen lock on your phone to protect this app", Toast.LENGTH_LONG).show()
             lockView.visibility = View.GONE; return
         }
         asking = true
-        val prompt = BiometricPrompt.Builder(this).setTitle("Unlock Telegram")
-        if (Build.VERSION.SDK_INT >= 30) prompt.setAllowedAuthenticators(
-            BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL)
-        else @Suppress("DEPRECATION") prompt.setDeviceCredentialAllowed(true)
-        prompt.build().authenticate(CancellationSignal(), mainExecutor, object : BiometricPrompt.AuthenticationCallback() {
-            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                asking = false; lockView.visibility = View.GONE
-            }
-            override fun onAuthenticationError(code: Int, message: CharSequence) { asking = false }
-        })
+        startActivityForResult(screen, 2)
     }
 
     private var unlockOnResume = true
@@ -262,6 +256,11 @@ class MainActivity : Activity() {
     }
 
     override fun onActivityResult(req: Int, res: Int, data: Intent?) {
+        if (req == 2) {
+            asking = false; unlockOnResume = false   // after Cancel, wait for a tap instead of asking again
+            if (res == RESULT_OK) lockView.visibility = View.GONE
+            return
+        }
         val clip = data?.clipData
         val uris = if (res != RESULT_OK) null
             else if (clip != null) Array(clip.itemCount) { clip.getItemAt(it).uri }
